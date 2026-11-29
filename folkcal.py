@@ -636,8 +636,8 @@ SOURCES = [
     ("McCarthy's & Toad", MCC_PAGE, read_mccarthys),
     ("The Druid", DRUID_PAGE, read_druid),
     ("Arts at the Armory", ARMORY_PAGE, lambda days: read_armory()),
-    ("Sanders Theatre", "https://www.boxoffice.harvard.edu/", lambda days: read_sanders()),
     ("Global Arts Live", GAL_URL, lambda days: read_gal()),
+    ("Sanders Theatre", "https://www.boxoffice.harvard.edu/", lambda days: read_sanders()),
     ("Revels", REVELS_PAGE, lambda days: read_revels()),
 ]
 
