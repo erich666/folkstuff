@@ -412,21 +412,28 @@ def render(events, status, days):
         foot.append(f'<a href="{esc(url)}">{esc(name)}</a>: ' +
                     (f"{n} listings" if ok else f'<span class="err">could not read ({esc(err)})</span>'))
     stamp = now().strftime("%a %b %d %Y, %I:%M %p").replace(" 0", " ")
+    names = [f'<a href="{esc(url)}">{esc(name)}</a>' for name, url, _ in SOURCES]
+    venue_links = (", ".join(names[:-1]) + ", and " + names[-1]) if len(names) > 2 \
+        else " and ".join(names)
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Folk &amp; Trad Concert Report</title><style>{CSS}</style></head>
 <body>
 <h1>The Folk &amp; Trad Concert Report</h1>
-<p class="sub">Folk, traditional, and roots music around Boston, gathered from venue websites.
-Next {days} days. Always check with the venue before you go.</p>
+<p class="sub">Folk, traditional, and roots music around Boston for the next {days} days, gathered from
+the venues' own calendars: {venue_links}. Lineups and times change, so please check the venue's
+site before you go, and get tickets from the venue.</p>
 <div class="controls">{''.join(srcs)}
 <label><input type="checkbox" value="opt:sessions" checked> sessions &amp; jams</label>
 <label><input type="checkbox" value="opt:folkonly"> folk/trad only</label>
 <label><input type="checkbox" value="opt:nonmusic"> trivia, comedy, etc.</label>
 <a href="events.ics">calendar (.ics)</a></div>
 {''.join(parts) or '<p>No events found.</p>'}
-<footer>Updated {esc(stamp)}.<br>{'<br>'.join(foot)}</footer>
+<footer>Updated {esc(stamp)}.<br>{'<br>'.join(foot)}<br><br>
+This page is an independent listing, not connected with any of these venues; the listings are
+theirs. Spot a mistake? The venue's own site is the authority.
+<a href="https://github.com/erich666/folkstuff">Source code and how it works</a>.</footer>
 <script>{JS}</script>
 </body></html>
 """
