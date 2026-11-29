@@ -782,7 +782,7 @@ def render(events, status, days):
 <title>Folk &amp; Trad Concert Report</title><style>{CSS}</style></head>
 <body>
 <h1>The Folk &amp; Trad Concert Report</h1>
-<p class="sub">Folk, traditional, and roots music around Boston for the next {days} days, gathered from
+<p class="sub">Folk, traditional, and roots music around Somerville and Cambridge for the next {days} days, gathered from
 the venues' own calendars: {venue_links}. Lineups and times change, so please check the venue's
 site before you go, and get tickets from the venue.</p>
 <div class="controls">{''.join(srcs)}
