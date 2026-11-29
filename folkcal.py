@@ -125,6 +125,8 @@ def tag(e, extra=()):
         tags.add("folk")
     if re.search(r"\bsession\b|\bjam\b", e["title"].lower()):
         tags.add("session")
+    if re.search(r"\bweekly\b", text):
+        tags.add("recurring")
     e["tags"] = sorted(tags)
     return e
 
@@ -329,8 +331,12 @@ def read_mccarthys(days):
         if len(desc) > 160:
             desc = desc[:157].rsplit(" ", 1)[0] + "…"
         for d, tt in occ:
-            out.append(tag(event(d, tt, ev["name"], venue, detail=desc, url=MCC_PAGE),
-                           ["session"] if "session" in typ.lower() else []))
+            extra = ["session"] if "session" in typ.lower() else []
+            if rp != "noRepeat":
+                extra.append("recurring")
+            if rp == "nthDayInMonth":
+                extra.append("monthly")
+            out.append(tag(event(d, tt, ev["name"], venue, detail=desc, url=MCC_PAGE), extra))
     return out
 
 
@@ -567,6 +573,11 @@ a.title:hover{text-decoration:underline}
 .hidden{display:none}
 footer{margin-top:2rem;color:#777;font-size:.85rem;font-family:system-ui,sans-serif}
 footer .err{color:#a00}
+footer .repo{margin-top:1rem;padding-top:.6rem;border-top:1px solid #e3d9c6;font-size:.9rem}
+.weekly{margin:1rem 0 .5rem;padding:.4rem .8rem;background:#f6efe2;border:1px solid #e3d9c6;border-radius:6px}
+.weekly summary{cursor:pointer;font-weight:bold;color:#5a2a0c}
+.weekly .note{color:#666;font-size:.88rem;margin:.4rem 0}
+.weekly h3{font-size:1rem;margin:.7rem 0 .2rem;color:#5a2a0c}
 """
 
 JS = """
@@ -579,8 +590,11 @@ function apply(){
     if(!on['opt:nonmusic'] && t.includes('nonmusic')) show=false;
     if(on['opt:folkonly'] && !t.includes('folk')) show=false;
     if(!on['opt:sessions'] && t.includes('session')) show=false;
+    if(!on['opt:recurring'] && t.includes('recurring') && !li.closest('.weekly')) show=false;
     li.classList.toggle('hidden',!show);
   });
+  document.querySelectorAll('.weekly .wd').forEach(d=>
+    d.classList.toggle('hidden',!d.querySelector('li:not(.hidden)')));
   document.querySelectorAll('section').forEach(s=>
     s.classList.toggle('hidden',!s.querySelector('li:not(.hidden)')));
   localStorage.setItem('folkcal',JSON.stringify(on));
@@ -613,6 +627,31 @@ def render(events, status, days):
                          f'data-tags="{" ".join(e["tags"])}">{title} - '
                          f'<span class="venue">{esc(e["venue"])}</span>{tm}{det}</li>')
         parts.append(f'<section><h2>{esc(label)}</h2><ul>{"".join(items)}</ul></section>')
+    # "Every week" box: each recurring event once, grouped by weekday
+    weekly = {}
+    for e in events:
+        if "recurring" in e["tags"]:
+            wd = dt.date.fromisoformat(e["date"]).weekday()
+            weekly.setdefault(wd, {}).setdefault((e["time"] or "99", e["venue"], e["title"]), e)
+    wk_parts = []
+    for wd in sorted(weekly):
+        items = []
+        for _, e in sorted(weekly[wd].items()):
+            tm = f' <span class="time">[{esc(e["timetext"])}]</span>' if e["timetext"] else ""
+            if "monthly" in e["tags"]:
+                tm += ' <span class="time">(monthly)</span>'
+            title = (f'<a class="title" href="{esc(e["url"])}">{esc(e["title"])}</a>'
+                     if e["url"] else f'<span class="title">{esc(e["title"])}</span>')
+            items.append(f'<li data-venue="{esc(e["venue"])}" data-src="{e["src"]}" '
+                         f'data-tags="{" ".join(e["tags"])}">{title} - '
+                         f'<span class="venue">{esc(e["venue"])}</span>{tm}</li>')
+        day_name = dt.date(2024, 1, 1 + wd).strftime("%A")  # 2024-01-01 was a Monday
+        wk_parts.append(f'<div class="wd"><h3>{day_name}s</h3><ul>{"".join(items)}</ul></div>')
+    weekly_html = (f'<details class="weekly"><summary>Regular events: weekly '
+                   f'sessions, jams and series</summary><p class="note">Each is listed once here. Uncheck '
+                   f'"recurring events" above to take them out of the day-by-day list. Holidays '
+                   f'and skipped weeks show only in the day-by-day list, so check there or with '
+                   f'the venue.</p>{"".join(wk_parts)}</details>') if wk_parts else ""
     foot = []
     for name, url, ok, n, err in status:
         foot.append(f'<a href="{esc(url)}">{esc(name)}</a>: ' +
@@ -631,15 +670,18 @@ def render(events, status, days):
 the venues' own calendars: {venue_links}. Lineups and times change, so please check the venue's
 site before you go, and get tickets from the venue.</p>
 <div class="controls">{''.join(srcs)}
+<label><input type="checkbox" value="opt:recurring" checked> recurring events</label>
 <label><input type="checkbox" value="opt:sessions" checked> sessions &amp; jams</label>
 <label><input type="checkbox" value="opt:folkonly"> folk/trad only</label>
 <label><input type="checkbox" value="opt:nonmusic"> trivia, comedy, etc.</label>
 <a href="events.ics">calendar (.ics)</a></div>
+{weekly_html}
 {''.join(parts) or '<p>No events found.</p>'}
 <footer>Updated {esc(stamp)}.<br>{'<br>'.join(foot)}<br><br>
 This page is an independent listing, not connected with any of these venues; the listings are
 theirs. Spot a mistake? The venue's own site is the authority.
-<a href="https://github.com/erich666/folkstuff">Source code and how it works</a>.</footer>
+<div class="repo">Source code, documentation, and how to add a venue:
+<a href="https://github.com/erich666/folkstuff">github.com/erich666/folkstuff</a></div></footer>
 <script>{JS}</script>
 </body></html>
 """
@@ -697,6 +739,21 @@ def merge_bcmfest(events):
     return [e for e in events if id(e) not in drop]
 
 
+def mark_recurring(events, min_count=4):
+    """Tag as recurring the same act at the same venue, weekday and time on min_count or more
+    dates. (Four, so a run of shows - e.g. three Saturday matinees - doesn't count.)"""
+    groups = {}
+    for e in events:
+        wd = dt.date.fromisoformat(e["date"]).weekday()
+        groups.setdefault((e["src"], e["venue"], e["title"].lower(), wd, e["time"]), []).append(e)
+    for g in groups.values():
+        if len(g) >= min_count:
+            for e in g:
+                if "recurring" not in e["tags"]:
+                    e["tags"] = sorted(e["tags"] + ["recurring"])
+    return events
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--days", type=int, default=60, help="how many days ahead to list (default 60)")
@@ -719,7 +776,7 @@ def main():
         except Exception as ex:  # keep going with the other venues
             status.append((name, url, False, 0, f"{type(ex).__name__}: {ex}"))
             print(f"{name}: FAILED - {ex}", file=sys.stderr)
-    events = merge_bcmfest(events)
+    events = mark_recurring(merge_bcmfest(events))
     # drop exact duplicates
     seen, uniq = set(), []
     for e in sorted(events, key=lambda e: (e["date"], e["time"], e["venue"])):

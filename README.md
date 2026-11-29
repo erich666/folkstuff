@@ -44,8 +44,16 @@ On Windows you can double-click `update-folkcal.bat` instead, which refreshes th
 ### What you get
 
 - **`index.html`**: the page. Checkboxes at the top filter by venue and let you show or hide
-  sessions and jams, show "folk/trad only", or show non-music events (trivia, comedy, karaoke,
-  line dancing), which are hidden by default. The page remembers your choices in the browser.
+  recurring events, sessions and jams, show "folk/trad only", or show non-music events (trivia,
+  comedy, karaoke, line dancing), which are hidden by default. The page remembers your choices in
+  the browser.
+
+  A collapsible **Regular events** box lists each recurring session, jam or series once, by
+  weekday. Unchecking "recurring events" removes them from the day-by-day list, which roughly
+  halves it, while the box still shows them. An event counts as recurring when the venue's calendar
+  says it repeats (McCarthy's), its description says "weekly" (the Burren), or the same act plays
+  the same venue on the same weekday and time on 4 or more dates. Holidays and skipped weeks show
+  only in the day-by-day list.
 - **`events.ics`**: the same listings as a calendar file, for importing into or subscribing from
   Google Calendar, Outlook, Apple Calendar, etc. Non-music events are left out.
 - **`events.json`**: the raw data, if you want to do something else with it.
@@ -116,8 +124,7 @@ Harvard Box Office pages. To add one:
 2. Write a `read_<venue>()` function.
 3. Add it to the `SOURCES` list. It automatically gets a checkbox on the page.
 
-Good candidates: The Plough & Stars, Boston-area folk societies and coffeehouses, contra dance
-series, the Christmas Revels' other productions, A Christmas Celtic Sojourn.
+Good candidates: Boston-area folk societies and coffeehouses, contra dance series, the Christmas Revels' other productions, A Christmas Celtic Sojourn.
 
 ## Known limitations
 
