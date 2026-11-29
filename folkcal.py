@@ -389,34 +389,6 @@ def read_bcmfest():
 
 
 # --------------------------------------------------------------------------------------
-# Lizard Lounge (Cambridge) - WordPress "The Events Calendar" plugin, which has a JSON API
-# --------------------------------------------------------------------------------------
-LIZARD_PAGE = "https://lizardloungeclub.com/"
-LIZARD_API = "https://lizardloungeclub.com/wp-json/tribe/events/v1/events"
-
-
-def read_lizard(days):
-    out, page = [], 1
-    end = TODAY + dt.timedelta(days=days)
-    while page <= 10:
-        data = json.loads(fetch(f"{LIZARD_API}?per_page=50&page={page}"
-                                f"&start_date={TODAY}&end_date={end}%2023:59:59"))
-        for ev in data.get("events", []):
-            if re.search(r"no event|closed tonight|private event", ev.get("title", ""), re.I):
-                continue
-            d = dt.datetime.strptime(ev["start_date"], "%Y-%m-%d %H:%M:%S")
-            cats = [c.get("name", "").lower() for c in ev.get("categories") or []]
-            detail = ev.get("cost") or ""
-            out.append(tag(event(d.date(), None if ev.get("all_day") else d.time(),
-                                 ev.get("title", ""), "Lizard Lounge", detail=detail,
-                                 url=ev.get("url", "")), cats))
-        if not data.get("next_rest_url"):
-            break
-        page += 1
-    return out
-
-
-# --------------------------------------------------------------------------------------
 # Sanders Theatre (Harvard) - Harvard Box Office (AudienceView). Its events page lists
 # productions; each production's page holds its performances, with dates and the hall.
 # We keep the performances at Sanders. The data is a JavaScript table in the page.
@@ -551,7 +523,7 @@ def read_armory():
 REVELS_PAGE = "https://revels.org/shows-events/"
 REVELS_AJAX = "https://revels.org/wp-admin/admin-ajax.php"
 REVELS_VENUES = ["Sanders Theatre", "The Burren", "Arts at the Armory", "Club Passim",
-                 "Somerville Theatre", "Crystal Ballroom", "Harvard Square", "Lizard Lounge",
+                 "Somerville Theatre", "Crystal Ballroom", "Harvard Square",
                  "First Parish", "Old South", "Charles River", "Watertown", "Lexington"]
 
 
@@ -666,7 +638,6 @@ SOURCES = [
     ("Arts at the Armory", ARMORY_PAGE, lambda days: read_armory()),
     ("Sanders Theatre", "https://www.boxoffice.harvard.edu/", lambda days: read_sanders()),
     ("Global Arts Live", GAL_URL, lambda days: read_gal()),
-    ("Lizard Lounge", LIZARD_PAGE, read_lizard),
     ("Revels", REVELS_PAGE, lambda days: read_revels()),
 ]
 

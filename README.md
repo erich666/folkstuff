@@ -20,7 +20,6 @@ It reads the venues' own websites and writes a plain static web page, organized 
 | [The Druid](https://druidpub.com/music) (Inman Sq., Cambridge) | Its site lists no individual events, only weekly music hours ("Monday, Wednesday & Thursday 8pm onwards · Saturday 4pm onwards · Sunday 12pm onwards"). The script finds that line in the site's JavaScript and makes a weekly "Live music" listing for each of those days, so changes to the hours carry through. If the line can't be found, the footer shows the Druid as failed instead of listing stale hours. |
 | [BCMFest](https://www.passim.org/bcmfest/), Passim's Boston Celtic Music Festival (January) | The ticket cards at the bottom of the current year's festival page. Passim's own list shows festival nights only as "Boston Celtic Music Festival", so the script merges the two: date and time from Passim's listing, name and lineup from the festival page. |
 | [Arts at the Armory](https://artsatthearmory.org/upcoming-events/) (Somerville) | Its calendar feed (`events.ics`). Only folk-flavored music events are kept; see below. |
-| [Lizard Lounge](https://lizardloungeclub.com/) (Cambridge) | The JSON API of its WordPress calendar plugin (The Events Calendar). |
 | [Sanders Theatre](https://www.boxoffice.harvard.edu/) (Harvard) | Harvard Box Office: its events page lists productions at all Harvard venues, and each production's page lists its performances; those at Sanders are kept. About 25 page fetches per run. |
 | [Global Arts Live](https://www.globalartslive.org/) (Boston and Cambridge) | Its home page, which lists the season with date, time and stage. |
 | [Revels](https://revels.org/shows-events/) (Midwinter Revels, pub sings, chantey sings, RiverSing...) | The request behind its events page, which returns each upcoming event's title, date or date range, and link. Event pages have no structured time or venue, so the venue is guessed from known hall names on the page. |
@@ -118,8 +117,8 @@ are published**; everything else is dropped from the page, the calendar file and
 
 Keyword matching will sometimes guess wrong. If a folk act is missing, add a word from its title
 or description (or its name) to `TRAD_WORDS`; if something non-folk gets through, make the word
-that let it in more specific. Venues that are mostly other kinds of music (Lizard Lounge, Global
-Arts Live, Sanders Theatre, Toad) contribute only what matches.
+that let it in more specific. Venues that are mostly other kinds of music (Global Arts Live,
+Sanders Theatre, Toad) contribute only what matches.
 
 **Arts at the Armory** hosts a lot besides music (markets, comedy, film, dance), so only some of
 its events are listed: anything whose title matches `ARMORY_PICKS` (Pub Sing, Windborne, shape-note,
@@ -129,7 +128,7 @@ old-time, fiddle...). To always include a particular act or series, add its name
 
 ## Adding a venue
 
-Each venue is one function (`read_passim`, `read_burren`, `read_lizard`, ...) that returns a list
+Each venue is one function (`read_passim`, `read_burren`, `read_gal`, ...) that returns a list
 of events built with `event(date, time, title, venue, ...)` and passed through `tag()`. Helpers
 exist for common cases: `ics_events()` reads a calendar feed (`.ics`), and `hbo_rows()` reads
 Harvard Box Office pages. To add one:
