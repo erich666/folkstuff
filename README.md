@@ -58,7 +58,8 @@ On Windows you can double-click `update-folkcal.bat` instead, which refreshes th
   remembers your choices in the browser.
 
   Each event's name links to the venue's page for it. Where the venue gives a separate ticket
-  page (the Burren, Club Passim, Global Arts Live), a small **tickets** button follows the time.
+  page (the Burren, Club Passim, Global Arts Live, and McCarthy's shows with a "Buy Tickets"
+  button, mostly upstairs concerts), a small **tickets** button follows the time.
   BCMFest and Sanders Theatre names already link straight to their ticket pages.
 
   A collapsible **Regular events** box lists each recurring session, jam or series once, by

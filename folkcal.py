@@ -341,6 +341,12 @@ def read_mccarthys(days):
         else:
             venue = "McCarthy's (session table)" if "session" in (loc + typ).lower() else "McCarthy's"
         desc = clean(ev.get("description"))
+        # McCarthy's adds a "More Info / Buy Tickets" button (a 24 Hour Music ticket page) to
+        # ticketed shows, mostly upstairs concerts
+        tix = next((a["link"].get("value", "") for a in ev.get("actions") or []
+                    if a.get("type") == "link" and isinstance(a.get("link"), dict)
+                    and ("ticket" in (a.get("text") or "").lower()
+                         or "tickets." in a["link"].get("value", ""))), "")
         if len(desc) > 160:
             desc = desc[:157].rsplit(" ", 1)[0] + "…"
         for d, tt in occ:
@@ -349,7 +355,8 @@ def read_mccarthys(days):
                 extra.append("recurring")
             if rp == "nthDayInMonth":
                 extra.append("monthly")
-            out.append(tag(event(d, tt, ev["name"], venue, detail=desc, url=MCC_PAGE), extra))
+            out.append(tag(event(d, tt, ev["name"], venue, detail=desc, url=MCC_PAGE,
+                                 tickets=tix if tix.startswith("http") else ""), extra))
     return out
 
 
@@ -764,7 +771,7 @@ def render(events, status, days):
         day_name = dt.date(2024, 1, 1 + wd).strftime("%A")  # 2024-01-01 was a Monday
         wk_parts.append(f'<div class="wd"><h3>{day_name}s</h3><ul>{"".join(items)}</ul></div>')
     weekly_html = (f'<details class="weekly"><summary>Regular events: weekly '
-                   f'sessions, jams and series - click to see list</summary><p class="note">Each is listed once here. Uncheck '
+                   f'sessions, jams, and series - click to see list</summary><p class="note">Each is listed once here. Uncheck '
                    f'"recurring events" above to take them out of the day-by-day list. Holidays '
                    f'and skipped weeks show only in the day-by-day list, so check there or with '
                    f'the venue.</p>{"".join(wk_parts)}</details>') if wk_parts else ""
@@ -804,7 +811,7 @@ site before you go, and get tickets from the venue.</p>
 <footer>Updated {esc(stamp)}.<br>{'<br>'.join(foot)}<br><br>
 This page is an independent listing, not connected with any of these venues; the listings are
 theirs. Spot a mistake? The venue's own site is the authority{contact_html}.
-This is a not-for-profit hobby project. The page has no ads, tracking or analytics, and collects
+This is a not-for-profit hobby project. The page has no ads, tracking, or analytics, and collects
 nothing about its visitors; your checkbox choices are saved only in your own browser.
 <div class="repo">Source code, documentation, and how to add a venue:
 <a href="https://github.com/erich666/folkstuff">github.com/erich666/folkstuff</a></div></footer>
