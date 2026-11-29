@@ -22,8 +22,15 @@ It reads the venues' own websites and writes a plain static web page, organized 
 | [Lizard Lounge](https://lizardloungeclub.com/) (Cambridge) | The JSON API of its WordPress calendar plugin (The Events Calendar). |
 | [Sanders Theatre](https://www.boxoffice.harvard.edu/) (Harvard) | Harvard Box Office: its events page lists productions at all Harvard venues, and each production's page lists its performances; those at Sanders are kept. About 25 page fetches per run. |
 | [Global Arts Live](https://www.globalartslive.org/) (Boston and Cambridge) | Its home page, which lists the season with date, time and stage. |
+| [Revels](https://revels.org/shows-events/) (Midwinter Revels, pub sings, chantey sings, RiverSing...) | The request behind its events page, which returns each upcoming event's title, date or date range, and link. Event pages have no structured time or venue, so the venue is guessed from known hall names on the page. |
 
-Each venue has its own checkbox at the top of the page.
+Each source has its own checkbox at the top of the page.
+
+**Overlaps:** when another source already lists a Revels event (for example the Midwinter Revels
+performances at Sanders Theatre, or a Revels chantey sing in the Burren's calendar), that listing
+is kept, since it has exact times, and it counts for both sources: it shows if either checkbox is
+on. A Revels event no other source lists appears on its own; a multi-day run appears once, on its
+first day, with the date range.
 
 Passim's other festival, campfire., isn't read separately: its shows appear in Passim's regular
 listings when scheduled.
@@ -44,8 +51,8 @@ On Windows you can double-click `update-folkcal.bat` instead, which refreshes th
 ### What you get
 
 - **`index.html`**: the page. Checkboxes at the top filter by venue and let you show or hide
-  recurring events, sessions and jams, show "folk/trad only", or show non-music events (trivia,
-  comedy, karaoke, line dancing), which are hidden by default. The page remembers your choices in
+  recurring events, show "folk/trad only", or show non-music events (trivia, comedy, karaoke,
+  line dancing), which are hidden by default. The page remembers your choices in
   the browser.
 
   A collapsible **Regular events** box lists each recurring session, jam or series once, by
@@ -97,7 +104,7 @@ Each listing gets tags from simple keyword matching in its title and description
 
 - `folk`: words like Irish, Scottish, Celtic, session, trad, fiddle, old-time, bluegrass, folk,
   contra, Americana, roots, string band, gypsy jazz. Everything at Passim counts as folk.
-- `session`: "session" or "jam" in the title.
+- `session`: "session" or "jam" in the title (kept in the data; there is no checkbox for it now).
 - `nonmusic`: trivia, comedy, karaoke, line dancing, DJ nights, and so on.
 
 Keyword matching will sometimes guess wrong; edit the word lists to taste.
@@ -124,7 +131,7 @@ Harvard Box Office pages. To add one:
 2. Write a `read_<venue>()` function.
 3. Add it to the `SOURCES` list. It automatically gets a checkbox on the page.
 
-Good candidates: Boston-area folk societies and coffeehouses, contra dance series, the Christmas Revels' other productions, A Christmas Celtic Sojourn.
+Good candidates: Boston-area folk societies and coffeehouses, contra dance series, A Christmas Celtic Sojourn.
 
 ## Known limitations
 

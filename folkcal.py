@@ -540,6 +540,80 @@ def read_armory():
 
 
 # --------------------------------------------------------------------------------------
+# Revels (Cambridge) - Midwinter Revels at Sanders, pub sings, chantey sings, RiverSing...
+# The events page loads its list from a WordPress ajax call that returns HTML cards with a
+# date ("12.11.2026" or a range "12.11.2026 - 12.28.2026"), title and link. Event pages have
+# no structured time or venue, so the venue is guessed from known hall names in the page.
+# merge_revels() then folds Revels events into other sources' listings of the same event.
+# --------------------------------------------------------------------------------------
+REVELS_PAGE = "https://revels.org/shows-events/"
+REVELS_AJAX = "https://revels.org/wp-admin/admin-ajax.php"
+REVELS_VENUES = ["Sanders Theatre", "The Burren", "Arts at the Armory", "Club Passim",
+                 "Somerville Theatre", "Crystal Ballroom", "Harvard Square", "Lizard Lounge",
+                 "First Parish", "Old South", "Charles River", "Watertown", "Lexington"]
+
+
+def read_revels():
+    import urllib.parse
+    out = []
+    for page in range(1, 6):
+        body = urllib.parse.urlencode({"action": "get_filtered_events", "date_filter": "upcoming",
+                                       "category": "", "search": "", "page": page}).encode()
+        req = urllib.request.Request(REVELS_AJAX, data=body, headers={"User-Agent": UA})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            data = json.loads(r.read().decode("utf-8"))["data"]
+        for card in re.findall(r'<div class="cell[^"]*event-card(.*?)Explore</a>', data["html"], re.S):
+            dates = re.findall(r"(\d{1,2})\.(\d{1,2})\.(\d{4})", re.sub(r"<!--.*?-->", "", card, flags=re.S))
+            title = re.search(r'class="h4[^"]*">(.*?)</div>', card, re.S)
+            link = re.search(r'href="([^"]+)"', card)
+            if not (dates and title) or re.search(r"cancel", title.group(1), re.I):
+                continue
+            first, last = [dt.date(int(y), int(m), int(d)) for m, d, y in (dates[0], dates[-1])]
+            url = link.group(1) if link else REVELS_PAGE
+            venue = "Revels"
+            try:  # one small fetch per upcoming event, to find where it is
+                txt = clean(fetch(url))
+                found = [v for v in REVELS_VENUES if v.lower() in txt.lower()]
+                if found:
+                    venue = f"Revels @ {found[0]}"
+            except Exception:
+                pass
+            e = event(max(first, TODAY), None, clean(title.group(1)), venue, url=url,
+                      detail=(f"{first:%b} {first.day} – {last:%b} {last.day}; see the Revels site for "
+                              f"dates and times" if last > first else ""), tags=["folk"])
+            e["last"] = last.isoformat()
+            out.append(tag(e))
+        if data.get("page", 1) >= data.get("total_pages", 1):
+            break
+    return out
+
+
+def merge_revels(events):
+    """Fold Revels listings into another source's listing of the same event (e.g. Sanders'
+    Midwinter Revels performances, which have times): that listing then belongs to both
+    sources, and shows if either checkbox is on."""
+    stop = {"revels", "the", "and", "with", "of", "a", "an", "at", "in", "series", "legacy",
+            "brian", "o'donovan", "presents", "inc", "inc."}
+    words = lambda s: {w for w in re.findall(r"[a-z']+", s.lower()) if w not in stop and len(w) > 2}
+    revels = [e for e in events if e["src"] == "revels"]
+    others = [e for e in events if e["src"] != "revels"]
+    keep = []
+    for rv in revels:
+        rw = words(rv["title"])
+        last = rv.pop("last", rv["date"])
+        need = max(1, -(-len(rw) * 3 // 5))  # most (60%) of the distinctive words must match
+        hits = [o for o in others if rv["date"] <= o["date"] <= last and rw
+                and len(rw & words(o["title"])) >= need]
+        if hits:
+            for o in hits:
+                if "revels" not in o["src"].split():
+                    o["src"] += " revels"
+        else:
+            keep.append(rv)
+    return others + keep
+
+
+# --------------------------------------------------------------------------------------
 # Page output
 # --------------------------------------------------------------------------------------
 SOURCES = [
@@ -550,6 +624,7 @@ SOURCES = [
     ("Arts at the Armory", ARMORY_PAGE, lambda days: read_armory()),
     ("Lizard Lounge", LIZARD_PAGE, read_lizard),
     ("Sanders Theatre", "https://www.boxoffice.harvard.edu/", lambda days: read_sanders()),
+    ("Revels", REVELS_PAGE, lambda days: read_revels()),
     ("Global Arts Live", GAL_URL, lambda days: read_gal()),
 ]
 
@@ -586,10 +661,9 @@ function apply(){
   const on=Object.fromEntries(boxes.map(b=>[b.value,b.checked]));
   document.querySelectorAll('li[data-venue]').forEach(li=>{
     const t=li.dataset.tags.split(' ');
-    let show=on['v:'+li.dataset.src];
+    let show=li.dataset.src.split(' ').some(s=>on['v:'+s]);  // shown if any of its sources is on
     if(!on['opt:nonmusic'] && t.includes('nonmusic')) show=false;
     if(on['opt:folkonly'] && !t.includes('folk')) show=false;
-    if(!on['opt:sessions'] && t.includes('session')) show=false;
     if(!on['opt:recurring'] && t.includes('recurring') && !li.closest('.weekly')) show=false;
     li.classList.toggle('hidden',!show);
   });
@@ -671,7 +745,6 @@ the venues' own calendars: {venue_links}. Lineups and times change, so please ch
 site before you go, and get tickets from the venue.</p>
 <div class="controls">{''.join(srcs)}
 <label><input type="checkbox" value="opt:recurring" checked> recurring events</label>
-<label><input type="checkbox" value="opt:sessions" checked> sessions &amp; jams</label>
 <label><input type="checkbox" value="opt:folkonly"> folk/trad only</label>
 <label><input type="checkbox" value="opt:nonmusic"> trivia, comedy, etc.</label>
 <a href="events.ics">calendar (.ics)</a></div>
@@ -776,7 +849,7 @@ def main():
         except Exception as ex:  # keep going with the other venues
             status.append((name, url, False, 0, f"{type(ex).__name__}: {ex}"))
             print(f"{name}: FAILED - {ex}", file=sys.stderr)
-    events = mark_recurring(merge_bcmfest(events))
+    events = mark_recurring(merge_revels(merge_bcmfest(events)))
     # drop exact duplicates
     seen, uniq = set(), []
     for e in sorted(events, key=lambda e: (e["date"], e["time"], e["venue"])):
