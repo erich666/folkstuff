@@ -10,7 +10,7 @@ Uses only the Python standard library. Each venue has its own small reader funct
 below; if a venue changes its site, only that function needs fixing, and the page
 still builds from the others (failures are noted at the bottom of the page).
 """
-import argparse, datetime as dt, html, json, re, sys, urllib.request, webbrowser
+import argparse, datetime as dt, html, json, os, re, sys, urllib.request, webbrowser
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -773,6 +773,11 @@ def render(events, status, days):
         foot.append(f'<a href="{esc(url)}">{esc(name)}</a>: ' +
                     (f"{n} listings" if ok else f'<span class="err">could not read ({esc(err)})</span>'))
     stamp = now().strftime("%a %b %d %Y, %I:%M %p").replace(" 0", " ")
+    # Contact address for "let me know": set FOLKCAL_CONTACT in the environment (locally, or as
+    # a repository variable for the GitHub Actions build). Without it, the link is left out.
+    contact = os.environ.get("FOLKCAL_CONTACT", "").strip()
+    contact_html = (f', but <a href="mailto:{esc(contact)}?subject=Folk%20%26%20Trad%20Concert%20Report">'
+                    f'let me know</a>') if contact else ""
     # like the checkboxes, name only the venues with something listed right now
     names = [f'<a href="{esc(url)}">{esc(name)}</a>' for name, url, _ in SOURCES
              if re.sub(r"\W+", "", name.lower()) in present]
@@ -798,7 +803,9 @@ site before you go, and get tickets from the venue.</p>
 {''.join(parts) or '<p>No events found.</p>'}
 <footer>Updated {esc(stamp)}.<br>{'<br>'.join(foot)}<br><br>
 This page is an independent listing, not connected with any of these venues; the listings are
-theirs. Spot a mistake? The venue's own site is the authority.
+theirs. Spot a mistake? The venue's own site is the authority{contact_html}.
+This is a not-for-profit hobby project. The page has no ads, tracking or analytics, and collects
+nothing about its visitors; your checkbox choices are saved only in your own browser.
 <div class="repo">Source code, documentation, and how to add a venue:
 <a href="https://github.com/erich666/folkstuff">github.com/erich666/folkstuff</a></div></footer>
 <script>{JS}</script>

@@ -88,6 +88,12 @@ If no venue at all can be read, the run fails and the previous page stays up. If
 fail, the page is published with the rest, and its footer says which venue failed. GitHub emails
 the repository owner when a run fails.
 
+The footer's "let me know" link uses the address in the `FOLKCAL_CONTACT` setting, so the
+address isn't written into the code. For the published page it's a repository variable
+(Settings → Secrets and variables → Actions → Variables, or
+`gh variable set FOLKCAL_CONTACT --repo erich666/folkstuff`). For a local build, set the
+environment variable of the same name. Without it, the page leaves the link out.
+
 GitHub pauses scheduled workflows in a repository with no activity for 60 days. If the page stops
 updating, re-enable the workflow on the Actions tab (or push any commit).
 

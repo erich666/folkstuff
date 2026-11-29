@@ -26,6 +26,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Build page from venue websites
+        env:
+          FOLKCAL_CONTACT: ${{ vars.FOLKCAL_CONTACT }}   # repository variable: the "let me know" address
         run: python folkcal.py --out _site
       - uses: actions/upload-pages-artifact@v3
         with:
