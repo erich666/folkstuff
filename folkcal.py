@@ -92,8 +92,9 @@ def fmt_time(t):
     return f"{h}{':%02d' % t.minute if t.minute else ''}{'am' if t.hour < 12 else 'pm'}"
 
 
-def event(date, time, title, venue, *, timetext=None, detail="", url="", tags=()):
+def event(date, time, title, venue, *, timetext=None, detail="", url="", tags=(), tickets=""):
     return {
+        "tickets": tickets,
         "date": date.isoformat(),
         "time": time.strftime("%H:%M") if time else "",
         "timetext": timetext if timetext is not None else fmt_time(time),
@@ -169,8 +170,10 @@ def read_passim():
         if mt and "passim" not in mt.group(1).lower():
             venue = f"Passim Presents @ {mt.group(1)}"
             title = title[:mt.start()]
+        tix = re.search(r'href="([^"]+)"[^>]*class="tickets', li)
         out.append(tag(event(date, time, title, venue, timetext=ttxt, detail=detail, url=url,
-                             tags=["folk"]), [c.lower() for c in cats]))
+                             tags=["folk"], tickets=tix.group(1) if tix else ""),
+                       [c.lower() for c in cats]))
     # Remaining events: JSON
     m = re.search(r"var remEvents\s*=\s*", s)
     if m:
@@ -192,8 +195,10 @@ def read_passim():
                 price = "SOLD OUT"
             detail = " · ".join(x for x in [clean(ev.get("detail")), price] if x)
             cats = [c.lower() for c in (ev.get("cats") or {}).values()]
+            tix = ev.get("purchase_url") or ""
             out.append(tag(event(d.date(), d.time(), title, venue, detail=detail,
-                                 url=ev.get("permalink", ""), tags=["folk"]), cats))
+                                 url=ev.get("permalink", ""), tags=["folk"],
+                                 tickets=tix if tix.startswith("http") else ""), cats))
     return out
 
 
@@ -206,8 +211,14 @@ BURREN_URL = "https://www.burren.com/music.html"
 def read_burren():
     s = fetch(BURREN_URL)
     out, date, room, cur = [], None, "", None
-    for cls, body in re.findall(
-            r'class="(HEADER|Room|Time|BAND|Text)"\s*>(.*?)</(?:td|span)>', s, re.S):
+    # a show with tickets has a "More Info" button linking to its ticket page, after its text
+    for cls, body, tix in re.findall(
+            r'class="(HEADER|Room|Time|BAND|Text)"\s*>(.*?)</(?:td|span)>|'
+            r'href="(https?://tickets\.24hourmusic\.com/[^"]+)"', s, re.S):
+        if tix:
+            if out and cur is None and not out[-1]["tickets"]:
+                out[-1]["tickets"] = html.unescape(tix)
+            continue
         txt = clean(body)
         if cls == "HEADER":
             m = re.match(r"\w+DAY\s+([A-Z]+)\s+(\d+)", txt, re.I)
@@ -456,9 +467,11 @@ def read_gal():
         if title.isupper():
             title = smart_title(title)
         venue = f"Global Arts Live @ {clean(stage.group(1))}" if stage else "Global Arts Live"
+        tix = re.search(r'href="(https?://my\.globalartslive\.org/[^"]+)"', row)
         out.append(tag(event(d.date(), d.time(), title, venue,
                              detail=clean(body.group(1)) if body else "",
-                             url=GAL_URL.rstrip("/") + t.group(1))))
+                             url=GAL_URL.rstrip("/") + t.group(1),
+                             tickets=tix.group(1) if tix else "")))
     return out
 
 
@@ -661,6 +674,9 @@ a.title{text-decoration:underline;text-decoration-color:#a0522d;text-underline-o
 a.title:hover{color:#a0522d}
 .venue{color:#5a2a0c}
 .time{color:#555}
+a.tix{font:12px system-ui,sans-serif;color:#fff;background:#a0522d;padding:0 6px;border-radius:3px;
+      text-decoration:none;white-space:nowrap;vertical-align:1px}
+a.tix:hover{background:#5a2a0c}
 .detail{display:block;color:#666;font-size:.88rem;text-indent:0}
 .hidden{display:none}
 footer{margin-top:2rem;color:#777;font-size:.85rem;font-family:system-ui,sans-serif}
@@ -720,6 +736,8 @@ def render(events, status, days):
             title = (f'<a class="title" href="{esc(e["url"])}">{esc(e["title"])}</a>'
                      if e["url"] else f'<span class="title">{esc(e["title"])}</span>')
             tm = f' <span class="time">[{esc(e["timetext"])}]</span>' if e["timetext"] else ""
+            if e.get("tickets") and e["tickets"] != e["url"]:
+                tm += f' <a class="tix" href="{esc(e["tickets"])}">tickets</a>'
             det = f'<span class="detail">{esc(e["detail"])}</span>' if e["detail"] else ""
             items.append(f'<li data-venue="{esc(e["venue"])}" data-src="{e["src"]}" '
                          f'data-tags="{" ".join(e["tags"])}">{title} - '
