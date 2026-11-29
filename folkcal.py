@@ -678,6 +678,9 @@ h1{font-size:1.7rem;margin:.5rem 0 .2rem;color:#5a2a0c}
 .controls{position:sticky;top:0;background:#fdfbf6;padding:.5rem 0;border-bottom:1px solid #ddd;
           font:14px/1.6 system-ui,sans-serif;display:flex;flex-wrap:wrap;gap:.25rem 1rem;z-index:1}
 .controls label{white-space:nowrap;cursor:pointer}
+.controls button{font:12px system-ui,sans-serif;padding:1px 8px;border:1px solid #c9b79a;border-radius:4px;
+                 background:#fff;color:#5a2a0c;cursor:pointer}
+.controls button:hover{background:#f6efe2}
 h2{font-size:1.1rem;margin:1.4rem 0 .3rem;color:#5a2a0c;border-bottom:1px solid #e3d9c6}
 ul{list-style:none;margin:0;padding:0}
 li{margin:.2rem 0 .45rem;padding-left:1.1rem;text-indent:-1.1rem}
@@ -712,10 +715,17 @@ function apply(){
     d.classList.toggle('hidden',!d.querySelector('li:not(.hidden)')));
   document.querySelectorAll('section').forEach(s=>
     s.classList.toggle('hidden',!s.querySelector('li:not(.hidden)')));
+  const none=document.getElementById('none');
+  if(none) none.classList.toggle('hidden',!!document.querySelector('section:not(.hidden)'));
   localStorage.setItem('folkcal',JSON.stringify(on));
 }
 try{const s=JSON.parse(localStorage.getItem('folkcal')||'{}');boxes.forEach(b=>{if(b.value in s)b.checked=s[b.value]})}catch(e){}
-boxes.forEach(b=>b.addEventListener('change',apply));apply();
+boxes.forEach(b=>b.addEventListener('change',apply));
+document.querySelectorAll('.controls button[data-venues]').forEach(btn=>btn.addEventListener('click',()=>{
+  boxes.filter(b=>b.value.startsWith('v:')).forEach(b=>b.checked=btn.dataset.venues==='on');
+  apply();
+}));
+apply();
 """
 
 
@@ -787,9 +797,13 @@ def render(events, status, days):
 the venues' own calendars: {venue_links}. Lineups and times change, so please check the venue's
 site before you go, and get tickets from the venue.</p>
 <div class="controls">{''.join(srcs)}
+<span><button type="button" data-venues="on">all venues</button>
+<button type="button" data-venues="off">no venues</button></span>
 <label><input type="checkbox" value="opt:recurring" checked> recurring events</label>
 <a href="events.ics">calendar (.ics)</a></div>
 {weekly_html}
+<p id="none" class="hidden">Nothing to show with these choices: check a venue above, or press
+"all venues".</p>
 {''.join(parts) or '<p>No events found.</p>'}
 <footer>Updated {esc(stamp)}.<br>{'<br>'.join(foot)}<br><br>
 This page is an independent listing, not connected with any of these venues; the listings are

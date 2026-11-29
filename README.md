@@ -54,7 +54,9 @@ On Windows you can double-click `update-folkcal.bat` instead, which refreshes th
 - **`index.html`**: the page, which lists only folk and traditional music (see
   [How it decides what's "folk"](#how-it-decides-whats-folk)). Checkboxes at the top filter by
   venue and show or hide recurring events. A venue with nothing listed at the moment gets no
-  checkbox. The page remembers your choices in the browser.
+  checkbox. **all venues** and **no venues** buttons turn every venue checkbox on or off ("all
+  venues" is also the reset; "no venues" then one checkbox shows a single venue). The page
+  remembers your choices in the browser.
 
   A collapsible **Regular events** box lists each recurring session, jam or series once, by
   weekday. Unchecking "recurring events" removes them from the day-by-day list, which roughly
