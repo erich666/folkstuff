@@ -683,7 +683,8 @@ ul{list-style:none;margin:0;padding:0}
 li{margin:.2rem 0 .45rem;padding-left:1.1rem;text-indent:-1.1rem}
 li::before{content:"\\2022";color:#a0522d;display:inline-block;width:1.1rem;text-indent:0}
 .title{font-weight:bold;color:#222;text-decoration:none}
-a.title:hover{text-decoration:underline}
+a.title{text-decoration:underline;text-decoration-color:#a0522d;text-underline-offset:2px}
+a.title:hover{color:#a0522d}
 .venue{color:#5a2a0c}
 .time{color:#555}
 .detail{display:block;color:#666;font-size:.88rem;text-indent:0}
@@ -764,7 +765,7 @@ def render(events, status, days):
         day_name = dt.date(2024, 1, 1 + wd).strftime("%A")  # 2024-01-01 was a Monday
         wk_parts.append(f'<div class="wd"><h3>{day_name}s</h3><ul>{"".join(items)}</ul></div>')
     weekly_html = (f'<details class="weekly"><summary>Regular events: weekly '
-                   f'sessions, jams and series</summary><p class="note">Each is listed once here. Uncheck '
+                   f'sessions, jams and series - click to see list</summary><p class="note">Each is listed once here. Uncheck '
                    f'"recurring events" above to take them out of the day-by-day list. Holidays '
                    f'and skipped weeks show only in the day-by-day list, so check there or with '
                    f'the venue.</p>{"".join(wk_parts)}</details>') if wk_parts else ""
