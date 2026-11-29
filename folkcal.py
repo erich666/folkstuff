@@ -491,6 +491,10 @@ def main():
     print(f"Wrote {out / 'index.html'} ({len(uniq)} events)")
     if a.open:
         webbrowser.open((out / "index.html").as_uri())
+    if not any(ok for _, _, ok, _, _ in status):
+        # Every venue failed (network down?): signal failure so a scheduled
+        # publish keeps the previous page instead of an empty one.
+        sys.exit("No venue could be read.")
 
 
 if __name__ == "__main__":

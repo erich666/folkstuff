@@ -44,14 +44,30 @@ These three files are generated, so they are not kept in the repository.
 
 ## Putting it on a website
 
+### The published page
+
+**https://erich666.github.io/folkstuff/** is rebuilt automatically by GitHub Actions
+([`.github/workflows/publish.yml`](.github/workflows/publish.yml)):
+
+- daily at about 4–5am Boston time,
+- on every push to `main`,
+- and whenever you press **Run workflow** on the repository's Actions tab.
+
+If no venue at all can be read, the run fails and the previous page stays up. If only some venues
+fail, the page is published with the rest, and its footer says which venue failed. GitHub emails
+the repository owner when a run fails.
+
+GitHub pauses scheduled workflows in a repository with no activity for 60 days. If the page stops
+updating, re-enable the workflow on the Actions tab (or push any commit).
+
+### Other hosting
+
 The output is static, so any web host works.
 
 - **Run it on the web host**, if it allows scheduled jobs and has Python 3:
   `python3 /path/to/folkcal.py --out /path/to/public_html/folk` once a day from cron.
 - **Run it on your own computer and upload** the output. On Windows, Task Scheduler can run
   `update-folkcal.bat` (or `python folkcal.py --out ...`) daily, followed by your usual upload step.
-- **GitHub Actions + GitHub Pages** could also run it daily and publish the page, with no machine
-  of your own involved. (Not set up yet.)
 
 Please keep the note on the page telling readers to check with the venue before going, and link
 back to the venues, as WMBR does.
