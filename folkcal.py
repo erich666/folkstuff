@@ -111,7 +111,9 @@ def event(date, time, title, venue, *, timetext=None, detail="", url="", tags=()
 TRAD_WORDS = r"irish|scottish|celtic|session|trad|fiddl|old[- ]?tim|bluegrass|folk|ceili|ceilidh|" \
              r"contra|shanty|ballad|acoustic|americana|roots|string band|hoedown|cajun|honky|" \
              r"western swing|bal folk|klezmer|gypsy jazz|django|revels|morris|pub sing|windborne|" \
-             r"shape[- ]note|sacred harp|mariachi|flamenco"
+             r"shape[- ]note|sacred harp|mariachi|flamenco|o.donovan legacy|protest music|" \
+             r"protest song|tuvan|throat sing|pizzica|talharpa|griot|kora\b|balafon|master musicians|" \
+             r"\btraditional\b|bagpipe|uilleann|bodhr|concertina|banjo|mandolin|dobro|appalachian"
 NONMUSIC_WORDS = r"trivia|comedy|karaoke|line danc|bingo|quiz|stand[- ]?up|spins\b|\bdj\b|" \
                  r"symposium|yearbook|lecture|commencement|storyslam|podcast|poetry"
 
@@ -662,10 +664,10 @@ SOURCES = [
     ("McCarthy's & Toad", MCC_PAGE, read_mccarthys),
     ("The Druid", DRUID_PAGE, read_druid),
     ("Arts at the Armory", ARMORY_PAGE, lambda days: read_armory()),
-    ("Lizard Lounge", LIZARD_PAGE, read_lizard),
     ("Sanders Theatre", "https://www.boxoffice.harvard.edu/", lambda days: read_sanders()),
-    ("Revels", REVELS_PAGE, lambda days: read_revels()),
     ("Global Arts Live", GAL_URL, lambda days: read_gal()),
+    ("Lizard Lounge", LIZARD_PAGE, read_lizard),
+    ("Revels", REVELS_PAGE, lambda days: read_revels()),
 ]
 
 CSS = """
@@ -702,8 +704,6 @@ function apply(){
   document.querySelectorAll('li[data-venue]').forEach(li=>{
     const t=li.dataset.tags.split(' ');
     let show=li.dataset.src.split(' ').some(s=>on['v:'+s]);  // shown if any of its sources is on
-    if(!on['opt:nonmusic'] && t.includes('nonmusic')) show=false;
-    if(on['opt:folkonly'] && !t.includes('folk')) show=false;
     if(!on['opt:recurring'] && t.includes('recurring') && !li.closest('.weekly')) show=false;
     li.classList.toggle('hidden',!show);
   });
@@ -725,9 +725,11 @@ def render(events, status, days):
         by_day.setdefault(e["date"], []).append(e)
     parts = []
     srcs = []
+    present = {s for e in events for s in e["src"].split()}
     for name, url, _ in SOURCES:
         key = re.sub(r"\W+", "", name.lower())
-        srcs.append(f'<label><input type="checkbox" value="v:{key}" checked> {esc(name)}</label>')
+        if key in present:  # no checkbox for a venue with nothing listed right now
+            srcs.append(f'<label><input type="checkbox" value="v:{key}" checked> {esc(name)}</label>')
     for day in sorted(by_day):
         d = dt.date.fromisoformat(day)
         label = d.strftime("%A, %b. ") + str(d.day) + (" — today" if d == TODAY else "")
@@ -785,8 +787,6 @@ the venues' own calendars: {venue_links}. Lineups and times change, so please ch
 site before you go, and get tickets from the venue.</p>
 <div class="controls">{''.join(srcs)}
 <label><input type="checkbox" value="opt:recurring" checked> recurring events</label>
-<label><input type="checkbox" value="opt:folkonly"> folk/trad only</label>
-<label><input type="checkbox" value="opt:nonmusic"> trivia, comedy, etc.</label>
 <a href="events.ics">calendar (.ics)</a></div>
 {weekly_html}
 {''.join(parts) or '<p>No events found.</p>'}
@@ -890,6 +890,14 @@ def main():
             status.append((name, url, False, 0, f"{type(ex).__name__}: {ex}"))
             print(f"{name}: FAILED - {ex}", file=sys.stderr)
     events = mark_recurring(merge_revels(merge_bcmfest(events)))
+    # This page is about folk & trad: keep only music tagged folk (see tag())
+    events = [e for e in events if "folk" in e["tags"] and "nonmusic" not in e["tags"]]
+    shown = {}
+    for e in events:
+        for s in e["src"].split():
+            shown[s] = shown.get(s, 0) + 1
+    status = [(n, u, ok, shown.get(re.sub(r"\W+", "", n.lower()), 0) if ok else 0, err)
+              for n, u, ok, _, err in status]
     # drop exact duplicates
     seen, uniq = set(), []
     for e in sorted(events, key=lambda e: (e["date"], e["time"], e["venue"])):

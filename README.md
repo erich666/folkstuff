@@ -51,10 +51,10 @@ On Windows you can double-click `update-folkcal.bat` instead, which refreshes th
 
 ### What you get
 
-- **`index.html`**: the page. Checkboxes at the top filter by venue and let you show or hide
-  recurring events, show "folk/trad only", or show non-music events (trivia, comedy, karaoke,
-  line dancing), which are hidden by default. The page remembers your choices in
-  the browser.
+- **`index.html`**: the page, which lists only folk and traditional music (see
+  [How it decides what's "folk"](#how-it-decides-whats-folk)). Checkboxes at the top filter by
+  venue and show or hide recurring events. A venue with nothing listed at the moment gets no
+  checkbox. The page remembers your choices in the browser.
 
   A collapsible **Regular events** box lists each recurring session, jam or series once, by
   weekday. Unchecking "recurring events" removes them from the day-by-day list, which roughly
@@ -63,7 +63,7 @@ On Windows you can double-click `update-folkcal.bat` instead, which refreshes th
   the same venue on the same weekday and time on 4 or more dates. Holidays and skipped weeks show
   only in the day-by-day list.
 - **`events.ics`**: the same listings as a calendar file, for importing into or subscribing from
-  Google Calendar, Outlook, Apple Calendar, etc. Non-music events are left out.
+  Google Calendar, Outlook, Apple Calendar, etc.
 - **`events.json`**: the raw data, if you want to do something else with it.
 
 These three files are generated, so they are not kept in the repository.
@@ -101,23 +101,29 @@ back to the venues, as WMBR does.
 ## How it decides what's "folk"
 
 Each listing gets tags from simple keyword matching in its title and description (see `TRAD_WORDS`,
-`NONMUSIC_WORDS` and `tag()` in `folkcal.py`):
+`NONMUSIC_WORDS` and `tag()` in `folkcal.py`). **Only listings tagged `folk` and not `nonmusic`
+are published**; everything else is dropped from the page, the calendar file and the data file.
 
-- `folk`: words like Irish, Scottish, Celtic, session, trad, fiddle, old-time, bluegrass, folk,
-  contra, Americana, roots, string band, gypsy jazz. Everything at Passim counts as folk.
-- `session`: "session" or "jam" in the title (kept in the data; there is no checkbox for it now).
-- `nonmusic`: trivia, comedy, karaoke, line dancing, DJ nights, and so on.
+- `folk`: words like Irish, Scottish, Celtic, session, trad, traditional, fiddle, old-time,
+  bluegrass, folk, contra, Americana, roots, string band, banjo, gypsy jazz, Revels, pub sing,
+  plus words for traditional music from elsewhere (Tuvan, pizzica, talharpa, griot, kora...) and
+  the Burren's Celtic "Brian O'Donovan Legacy Series". Everything from Passim, BCMFest, Revels,
+  the Druid and the Armory's chosen events counts as folk.
+- `nonmusic`: trivia, comedy, karaoke, line dancing, DJ nights, poetry, lectures, and so on. This
+  wins over `folk`.
+- `session`: "session" or "jam" in the title (kept in the data, not used on the page).
+- `recurring`: see the Regular events box above.
 
-Keyword matching will sometimes guess wrong; edit the word lists to taste.
+Keyword matching will sometimes guess wrong. If a folk act is missing, add a word from its title
+or description (or its name) to `TRAD_WORDS`; if something non-folk gets through, make the word
+that let it in more specific. Venues that are mostly other kinds of music (Lizard Lounge, Global
+Arts Live, Sanders Theatre, Toad) contribute only what matches.
 
 **Arts at the Armory** hosts a lot besides music (markets, comedy, film, dance), so only some of
 its events are listed: anything whose title matches `ARMORY_PICKS` (Pub Sing, Windborne, shape-note,
 shanties, ceili, contra, ukulele, honky-tonk...), plus music events whose title has a folk word or
 whose description has a stronger one (`ARMORY_DESC_WORDS`: folk, Celtic, Irish, bluegrass,
 old-time, fiddle...). To always include a particular act or series, add its name to `ARMORY_PICKS`.
-
-Lizard Lounge, Sanders Theatre and Global Arts Live are listed in full, since they're mostly
-music; use "folk/trad only" to narrow them down.
 
 ## Adding a venue
 
