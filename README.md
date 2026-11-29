@@ -1,0 +1,99 @@
+# folkstuff: the Folk & Trad Concert Report
+
+A small script that builds a one-page listing of upcoming folk, traditional and roots music around
+Boston, in the spirit of WMBR's [Rock/Pop/Punk Concert Report](https://wmbr.org/cr.html), which
+doesn't cover this kind of music.
+
+It reads the venues' own websites and writes a plain static web page, organized by day:
+
+> **Saturday, Nov. 28**
+> • **Bigfoot Research Organization** - Club Passim [7pm]
+> • **Irish Session** - Burren Front Room [9:30pm]
+
+## Venues covered
+
+| Venue | Source it reads |
+|---|---|
+| [Club Passim](https://www.passim.org/live-music/) (Cambridge), including Passim Presents shows elsewhere | The live-music page. The first week is HTML; the rest of the schedule is JSON embedded in the page's "See More" script. |
+| [The Burren](https://www.burren.com/music.html) (Davis Sq., Somerville), front and back rooms | The music page's HTML table. |
+| [McCarthy's & Toad](https://www.mccarthystoad.com/calendar) (Porter Sq., Cambridge), session table, Toad stage, upstairs | The JSON feed behind the calendar widget (Elfsight). Weekly and monthly repeats, skipped dates and rescheduled dates are worked out by the script. |
+
+## Running it
+
+Needs Python 3.9 or later. Nothing else to install.
+
+```
+python folkcal.py            # writes index.html, events.json, events.ics next to the script
+python folkcal.py --open     # ...and opens the page in your browser
+python folkcal.py --days 30  # list 30 days ahead instead of the default 60
+python folkcal.py --out C:\some\folder   # write the output somewhere else
+```
+
+On Windows you can double-click `update-folkcal.bat` instead, which refreshes the page and opens it.
+
+### What you get
+
+- **`index.html`**: the page. Checkboxes at the top filter by venue and let you show or hide
+  sessions and jams, show "folk/trad only", or show non-music events (trivia, comedy, karaoke,
+  line dancing), which are hidden by default. The page remembers your choices in the browser.
+- **`events.ics`**: the same listings as a calendar file, for importing into or subscribing from
+  Google Calendar, Outlook, Apple Calendar, etc. Non-music events are left out.
+- **`events.json`**: the raw data, if you want to do something else with it.
+
+These three files are generated, so they are not kept in the repository.
+
+## Putting it on a website
+
+The output is static, so any web host works.
+
+- **Run it on the web host**, if it allows scheduled jobs and has Python 3:
+  `python3 /path/to/folkcal.py --out /path/to/public_html/folk` once a day from cron.
+- **Run it on your own computer and upload** the output. On Windows, Task Scheduler can run
+  `update-folkcal.bat` (or `python folkcal.py --out ...`) daily, followed by your usual upload step.
+- **GitHub Actions + GitHub Pages** could also run it daily and publish the page, with no machine
+  of your own involved. (Not set up yet.)
+
+Please keep the note on the page telling readers to check with the venue before going, and link
+back to the venues, as WMBR does.
+
+## How it decides what's "folk"
+
+Each listing gets tags from simple keyword matching in its title and description (see `TRAD_WORDS`,
+`NONMUSIC_WORDS` and `tag()` in `folkcal.py`):
+
+- `folk`: words like Irish, Scottish, Celtic, session, trad, fiddle, old-time, bluegrass, folk,
+  contra, Americana, roots, string band, gypsy jazz. Everything at Passim counts as folk.
+- `session`: "session" or "jam" in the title.
+- `nonmusic`: trivia, comedy, karaoke, line dancing, DJ nights, and so on.
+
+Keyword matching will sometimes guess wrong; edit the word lists to taste.
+
+## Adding a venue
+
+Each venue is one function (`read_passim`, `read_burren`, `read_mccarthys`) that returns a list of
+events built with `event(date, time, title, venue, ...)` and passed through `tag()`. To add one:
+
+1. Look at the venue's calendar page. Check first for structured data: embedded JSON, a JSON-LD
+   `<script type="application/ld+json">`, an `.ics` feed, a WordPress events API, or the feed
+   behind a calendar widget. These are much sturdier than scraping HTML.
+2. Write a `read_<venue>()` function.
+3. Add it to the `SOURCES` list. It automatically gets a checkbox on the page.
+
+Good candidates: Sanders Theatre, Lizard Lounge, The Plough & Stars, Boston-area folk societies and
+coffeehouses, the Boston Celtic Music Fest, contra dance series.
+
+## Known limitations
+
+- **Venue sites change.** These are ordinary web pages, not official feeds. When a venue redesigns,
+  its reader breaks. The page still builds from the other venues, and its footer says which venue
+  could not be read and why.
+- **The venues' own mistakes come through.** For example, at the time of writing McCarthy's lists
+  its Tuesday family session at 7am, probably meant to be 7pm.
+- **Years are guessed** for the Burren and for Passim's first week, since those pages show dates
+  without a year. The script picks the year that puts the date closest to today.
+- The script identifies itself with its own User-Agent and fetches each venue page once per run.
+  Once a day is plenty.
+
+## License
+
+MIT; see [LICENSE](LICENSE). Event listings belong to the venues.
