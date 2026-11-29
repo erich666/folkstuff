@@ -865,6 +865,9 @@ def merge_bcmfest(events):
     return [e for e in events if id(e) not in drop]
 
 
+PLACEHOLDER = r"\s*((club|venue|we're|we are)\s+)?closed\b|\s*no (event|show)s?\b|\s*private (event|party)\b"
+
+
 def mark_recurring(events, min_count=4):
     """Tag as recurring the same act at the same venue, weekday and time on min_count or more
     dates. (Four, so a run of shows - e.g. three Saturday matinees - doesn't count.)"""
@@ -903,8 +906,10 @@ def main():
             status.append((name, url, False, 0, f"{type(ex).__name__}: {ex}"))
             print(f"{name}: FAILED - {ex}", file=sys.stderr)
     events = mark_recurring(merge_revels(merge_bcmfest(events)))
-    # This page is about folk & trad: keep only music tagged folk (see tag())
-    events = [e for e in events if "folk" in e["tags"] and "nonmusic" not in e["tags"]]
+    # This page is about folk & trad: keep only music tagged folk (see tag()), and drop
+    # placeholders such as Passim's "club closed" on holidays
+    events = [e for e in events if "folk" in e["tags"] and "nonmusic" not in e["tags"]
+              and not re.match(PLACEHOLDER, e["title"], re.I)]
     shown = {}
     for e in events:
         for s in e["src"].split():
