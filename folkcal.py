@@ -614,6 +614,45 @@ def merge_revels(events):
 
 
 # --------------------------------------------------------------------------------------
+# The Druid (Inman Sq., Cambridge) - its site is a JavaScript app (Base44) whose music page
+# lists no individual events, only its weekly music hours, in one line such as
+#   "Monday, Wednesday & Thursday 8pm onwards · Saturday 4pm onwards · Sunday 12pm onwards."
+# That line is found in the site's script and turned into weekly listings.
+# --------------------------------------------------------------------------------------
+DRUID_PAGE = "https://druidpub.com/music"
+DAY_NAMES = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+
+
+def read_druid(days):
+    page = fetch(DRUID_PAGE)
+    js = re.search(r'src="(/assets/index-[^"]+\.js)"', page)
+    if not js:
+        raise ValueError("couldn't find the site's script")
+    code = fetch("https://druidpub.com" + js.group(1))
+    line = next((s for s in re.findall(r'children:"([^"]*onwards[^"]*)"', code)
+                 if any(d in s.lower() for d in DAY_NAMES)), None)
+    if not line:
+        raise ValueError("couldn't find the music hours line")
+    hours = {}  # weekday -> (time, text)
+    for part in re.split(r"\s*[·•|]\s*", line.strip(" .")):
+        t, _ = parse_time(part)
+        wds = [i for i, d in enumerate(DAY_NAMES) if d in part.lower()]
+        for wd in wds:
+            hours[wd] = (t, f"{fmt_time(t)} on" if t else "")
+    if not hours:
+        raise ValueError(f"couldn't read the music hours: {line!r}")
+    out = []
+    for i in range(days + 1):
+        d = TODAY + dt.timedelta(days=i)
+        if d.weekday() in hours:
+            t, ttxt = hours[d.weekday()]
+            out.append(tag(event(d, t, "Live music", "The Druid", timetext=ttxt,
+                                 detail="The pub posts its weekly music hours, not who's playing.",
+                                 url=DRUID_PAGE, tags=["folk", "recurring"])))
+    return out
+
+
+# --------------------------------------------------------------------------------------
 # Page output
 # --------------------------------------------------------------------------------------
 SOURCES = [
@@ -621,6 +660,7 @@ SOURCES = [
     ("BCMFest", BCMFEST_URL, lambda days: read_bcmfest()),
     ("The Burren", BURREN_URL, lambda days: read_burren()),
     ("McCarthy's & Toad", MCC_PAGE, read_mccarthys),
+    ("The Druid", DRUID_PAGE, read_druid),
     ("Arts at the Armory", ARMORY_PAGE, lambda days: read_armory()),
     ("Lizard Lounge", LIZARD_PAGE, read_lizard),
     ("Sanders Theatre", "https://www.boxoffice.harvard.edu/", lambda days: read_sanders()),
