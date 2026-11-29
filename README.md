@@ -17,6 +17,16 @@ It reads the venues' own websites and writes a plain static web page, organized 
 | [Club Passim](https://www.passim.org/live-music/) (Cambridge), including Passim Presents shows elsewhere | The live-music page. The first week is HTML; the rest of the schedule is JSON embedded in the page's "See More" script. |
 | [The Burren](https://www.burren.com/music.html) (Davis Sq., Somerville), front and back rooms | The music page's HTML table. |
 | [McCarthy's & Toad](https://www.mccarthystoad.com/calendar) (Porter Sq., Cambridge), session table, Toad stage, upstairs | The JSON feed behind the calendar widget (Elfsight). Weekly and monthly repeats, skipped dates and rescheduled dates are worked out by the script. |
+| [BCMFest](https://www.passim.org/bcmfest/), Passim's Boston Celtic Music Festival (January) | The ticket cards at the bottom of the current year's festival page. Passim's own list shows festival nights only as "Boston Celtic Music Festival", so the script merges the two: date and time from Passim's listing, name and lineup from the festival page. |
+| [Arts at the Armory](https://artsatthearmory.org/upcoming-events/) (Somerville) | Its calendar feed (`events.ics`). Only folk-flavored music events are kept; see below. |
+| [Lizard Lounge](https://lizardloungeclub.com/) (Cambridge) | The JSON API of its WordPress calendar plugin (The Events Calendar). |
+| [Sanders Theatre](https://www.boxoffice.harvard.edu/) (Harvard) | Harvard Box Office: its events page lists productions at all Harvard venues, and each production's page lists its performances; those at Sanders are kept. About 25 page fetches per run. |
+| [Global Arts Live](https://www.globalartslive.org/) (Boston and Cambridge) | Its home page, which lists the season with date, time and stage. |
+
+Each venue has its own checkbox at the top of the page.
+
+Passim's other festival, campfire., isn't read separately: its shows appear in Passim's regular
+listings when scheduled.
 
 ## Running it
 
@@ -84,10 +94,21 @@ Each listing gets tags from simple keyword matching in its title and description
 
 Keyword matching will sometimes guess wrong; edit the word lists to taste.
 
+**Arts at the Armory** hosts a lot besides music (markets, comedy, film, dance), so only some of
+its events are listed: anything whose title matches `ARMORY_PICKS` (Pub Sing, Windborne, shape-note,
+shanties, ceili, contra, ukulele, honky-tonk...), plus music events whose title has a folk word or
+whose description has a stronger one (`ARMORY_DESC_WORDS`: folk, Celtic, Irish, bluegrass,
+old-time, fiddle...). To always include a particular act or series, add its name to `ARMORY_PICKS`.
+
+Lizard Lounge, Sanders Theatre and Global Arts Live are listed in full, since they're mostly
+music; use "folk/trad only" to narrow them down.
+
 ## Adding a venue
 
-Each venue is one function (`read_passim`, `read_burren`, `read_mccarthys`) that returns a list of
-events built with `event(date, time, title, venue, ...)` and passed through `tag()`. To add one:
+Each venue is one function (`read_passim`, `read_burren`, `read_lizard`, ...) that returns a list
+of events built with `event(date, time, title, venue, ...)` and passed through `tag()`. Helpers
+exist for common cases: `ics_events()` reads a calendar feed (`.ics`), and `hbo_rows()` reads
+Harvard Box Office pages. To add one:
 
 1. Look at the venue's calendar page. Check first for structured data: embedded JSON, a JSON-LD
    `<script type="application/ld+json">`, an `.ics` feed, a WordPress events API, or the feed
@@ -95,8 +116,8 @@ events built with `event(date, time, title, venue, ...)` and passed through `tag
 2. Write a `read_<venue>()` function.
 3. Add it to the `SOURCES` list. It automatically gets a checkbox on the page.
 
-Good candidates: Sanders Theatre, Lizard Lounge, The Plough & Stars, Boston-area folk societies and
-coffeehouses, the Boston Celtic Music Fest, contra dance series.
+Good candidates: The Plough & Stars, Boston-area folk societies and coffeehouses, contra dance
+series, the Christmas Revels' other productions, A Christmas Celtic Sojourn.
 
 ## Known limitations
 

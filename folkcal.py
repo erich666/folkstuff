@@ -110,8 +110,10 @@ def event(date, time, title, venue, *, timetext=None, detail="", url="", tags=()
 # --------------------------------------------------------------------------------------
 TRAD_WORDS = r"irish|scottish|celtic|session|trad|fiddl|old[- ]?tim|bluegrass|folk|ceili|ceilidh|" \
              r"contra|shanty|ballad|acoustic|americana|roots|string band|hoedown|cajun|honky|" \
-             r"western swing|bal folk|klezmer|gypsy jazz|django"
-NONMUSIC_WORDS = r"trivia|comedy|karaoke|line danc|bingo|quiz|stand[- ]?up|spins\b|\bdj\b"
+             r"western swing|bal folk|klezmer|gypsy jazz|django|revels|morris|pub sing|windborne|" \
+             r"shape[- ]note|sacred harp|mariachi|flamenco"
+NONMUSIC_WORDS = r"trivia|comedy|karaoke|line danc|bingo|quiz|stand[- ]?up|spins\b|\bdj\b|" \
+                 r"symposium|yearbook|lecture|commencement|storyslam|podcast|poetry"
 
 
 def tag(e, extra=()):
@@ -333,12 +335,216 @@ def read_mccarthys(days):
 
 
 # --------------------------------------------------------------------------------------
+# BCMFest, Passim's Boston Celtic Music Festival (January). The festival page ends with
+# "Ticket Links": uniform cards (title, description, day, date, show time, price).
+# The URL below always redirects to the current year's festival page.
+# --------------------------------------------------------------------------------------
+BCMFEST_URL = "https://www.passim.org/bcmfest/"
+BCMFEST_VENUES = ["Club Passim", "Arts at the Armory", "Somerville Theatre", "Crystal Ballroom",
+                  "The Rockwell", "Sanders Theatre"]
+
+
+def read_bcmfest():
+    s = fetch(BCMFEST_URL)
+    start = s.find("Ticket Links")
+    ul = re.search(r'<ul class="events">(.*?)</ul>', s[start:], re.S) if start >= 0 else None
+    out = []
+    for li in re.findall(r"<li>(.*?)</li>", ul.group(1) if ul else "", re.S):
+        t = re.search(r'class="title">(.*?)(?:<em>(.*?)</em>)?</a>', li, re.S)
+        md = re.search(r'class="date"><span class="day">\w+</span>\s*(\w{3})\w*\s+(\d+)', li)
+        if not (t and md):
+            continue
+        title, desc = clean(t.group(1)), clean(t.group(2))
+        if "pass" in title.lower():  # "Festival Pass" is a ticket, not a concert
+            continue
+        date = guess_year(MONTHS[md.group(1).lower()[:3]], int(md.group(2)))
+        tm = re.search(r'class="time"><span class="label">\w+</span>\s*([^<]+)', li)
+        time, ttxt = parse_time(tm.group(1) if tm else "")
+        # venue: "Arts at the Armory - Gnoss", "Nightcap at Somerville Theatre", or the blurb
+        venue = next((v for v in BCMFEST_VENUES if v.lower() in title.lower()), "")
+        if venue:
+            title = re.sub(rf"\s*(-\s*)?(at\s+)?{re.escape(venue)}\s*(-\s*)?", " ", title,
+                           flags=re.I).strip()
+        else:
+            venue = next((v for v in BCMFEST_VENUES if v.lower() in desc.lower()), "")
+        if not venue:  # the lineup text higher on the page says "<Name> Thur. Jan 14 at <Venue>, 7:30pm"
+            m = re.search(re.escape(title) + r"\W+(?:\w+\.?\s+)?\w{3}\w*\.?\s+\d{1,2}\s+at\s+([^;,\d]+)",
+                          clean(s[:start]))
+            venue = m.group(1).strip() if m else "various venues"
+        price = re.search(r'class="tickets"[^>]*>([^<]+)', li)
+        detail = " · ".join(x for x in [desc, clean(price.group(1)) if price else ""] if x)
+        link = re.search(r'href="(https?://[^"]+)"', li)
+        out.append(tag(event(date, time, f"BCMFest: {title}", venue, timetext=ttxt,
+                             detail=detail, url=link.group(1) if link else BCMFEST_URL,
+                             tags=["folk"])))
+    return out
+
+
+# --------------------------------------------------------------------------------------
+# Lizard Lounge (Cambridge) - WordPress "The Events Calendar" plugin, which has a JSON API
+# --------------------------------------------------------------------------------------
+LIZARD_PAGE = "https://lizardloungeclub.com/"
+LIZARD_API = "https://lizardloungeclub.com/wp-json/tribe/events/v1/events"
+
+
+def read_lizard(days):
+    out, page = [], 1
+    end = TODAY + dt.timedelta(days=days)
+    while page <= 10:
+        data = json.loads(fetch(f"{LIZARD_API}?per_page=50&page={page}"
+                                f"&start_date={TODAY}&end_date={end}%2023:59:59"))
+        for ev in data.get("events", []):
+            if re.search(r"no event|closed tonight|private event", ev.get("title", ""), re.I):
+                continue
+            d = dt.datetime.strptime(ev["start_date"], "%Y-%m-%d %H:%M:%S")
+            cats = [c.get("name", "").lower() for c in ev.get("categories") or []]
+            detail = ev.get("cost") or ""
+            out.append(tag(event(d.date(), None if ev.get("all_day") else d.time(),
+                                 ev.get("title", ""), "Lizard Lounge", detail=detail,
+                                 url=ev.get("url", "")), cats))
+        if not data.get("next_rest_url"):
+            break
+        page += 1
+    return out
+
+
+# --------------------------------------------------------------------------------------
+# Sanders Theatre (Harvard) - Harvard Box Office (AudienceView). Its events page lists
+# productions; each production's page holds its performances, with dates and the hall.
+# We keep the performances at Sanders. The data is a JavaScript table in the page.
+# --------------------------------------------------------------------------------------
+HBO = "https://www.boxoffice.harvard.edu/Online/default.asp"
+HBO_EVENTS = HBO + "?BOparam::WScontent::loadArticle::permalink=events"
+HBO_ARTICLE = HBO + "?BOparam::WScontent::loadArticle::article_id="
+
+
+def hbo_rows(page):
+    """Return the box office's search results as a list of dicts keyed by column name."""
+    fix = lambda t: re.sub(r'\\([^"\\/bfnrtu])', r"\1", t)  # JS-only escapes like \'
+    m = re.search(r"searchHeaders\s*:\s*", page)
+    if not m:
+        return []
+    dec = json.JSONDecoder()
+    headers, _ = dec.raw_decode(fix(page[m.end():]))
+    r = page.find("searchResults", m.end())
+    rows, _ = dec.raw_decode(fix(page[page.find("[", r):]))
+    return [dict(zip(headers, row)) for row in rows]
+
+
+def read_sanders():
+    from concurrent.futures import ThreadPoolExecutor
+    articles = [r for r in hbo_rows(fetch(HBO_EVENTS)) if r.get("Id")]
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        pages = list(pool.map(lambda a: (a, fetch(HBO_ARTICLE + a["Id"])), articles))
+    out = []
+    for art, page in pages:
+        for p in hbo_rows(page):
+            if p.get("Object Type") != "P" or "sanders" not in p.get("Venue Name", "").lower():
+                continue
+            try:
+                d = dt.datetime.strptime(p["Date:"].split(". ", 1)[1], "%B %d, %Y - %I:%M %p")
+            except (KeyError, IndexError, ValueError):
+                continue
+            title = clean(p.get("Short Description") or art.get("Short Description") or p["Name"])
+            price = tuple(re.sub(r"\.00$", "", p.get(k, "")) for k in ("Minimum Price", "Maximum Price"))
+            detail = "" if not price[0] else (price[0] if price[0] == price[1] else
+                                               f"{price[0]}–{price[1]}")
+            out.append(tag(event(d.date(), d.time(), title, "Sanders Theatre", detail=detail,
+                                 url=HBO_ARTICLE + art["Id"])))
+    return out
+
+
+# --------------------------------------------------------------------------------------
+# Global Arts Live (Boston and Cambridge) - Drupal; the home page lists the season,
+# with an ISO date-time on each event.
+# --------------------------------------------------------------------------------------
+GAL_URL = "https://www.globalartslive.org/"
+
+
+def read_gal():
+    s = fetch(GAL_URL)
+    out = []
+    for row in re.findall(r'<li class="views-row[^"]*">(.*?)</li>', s, re.S):
+        t = re.search(r'views-field-title.*?<a class="event-links" href="([^"]+)">(.*?)</a>', row, re.S)
+        when = re.search(r'content="(\d{4}-\d\d-\d\dT\d\d:\d\d)', row)
+        if not (t and when):
+            continue
+        d = dt.datetime.fromisoformat(when.group(1))
+        stage = re.search(r'href="/venue/[^"]*">(.*?)</a>', row)
+        body = re.search(r'views-field-body.*?field-content">(.*?)<a ', row, re.S)
+        title = clean(t.group(2))
+        if title.isupper():
+            title = smart_title(title)
+        venue = f"Global Arts Live @ {clean(stage.group(1))}" if stage else "Global Arts Live"
+        out.append(tag(event(d.date(), d.time(), title, venue,
+                             detail=clean(body.group(1)) if body else "",
+                             url=GAL_URL.rstrip("/") + t.group(1))))
+    return out
+
+
+# --------------------------------------------------------------------------------------
+# Arts at the Armory (Somerville) - a busy arts center (markets, comedy, film...).
+# Its calendar feed (.ics) is read, and only music events that look folky are kept:
+# anything matching ARMORY_PICKS, or the general folk words in the title or description.
+# --------------------------------------------------------------------------------------
+ARMORY_PAGE = "https://artsatthearmory.org/upcoming-events/"
+ARMORY_ICS = "https://artsatthearmory.org/events.ics"
+ARMORY_PICKS = r"pub sing|windborne|shape[- ]note|sacred harp|shanty|ukulele|honky ?tonk|" \
+               r"bcmfest|gnoss|ceili|contra|sing-?along|song circle"
+# stricter words for descriptions, which mention "acoustic" etc. for all sorts of events
+ARMORY_DESC_WORDS = r"\bfolk\b|folk music|traditional music|celtic|irish|scottish|bluegrass|" \
+                    r"old[- ]time|fiddl|ballad|shanties|string band"
+
+
+def ics_events(text):
+    """Minimal .ics reader: yields dicts of the fields of each VEVENT."""
+    text = re.sub(r"\r?\n[ \t]", "", text)  # unfold continuation lines
+    for block in text.split("BEGIN:VEVENT")[1:]:
+        ev = {}
+        for line in block.split("END:VEVENT")[0].splitlines():
+            key, _, val = line.partition(":")
+            if not val:
+                continue
+            name = key.split(";")[0]
+            val = re.sub(r"\\([,;\\])", r"\1", val).replace("\\n", "\n").replace("\\N", "\n")
+            ev[name] = val
+        yield ev
+
+
+def read_armory():
+    out = []
+    for ev in ics_events(fetch(ARMORY_ICS)):
+        cats = ev.get("CATEGORIES", "").lower()
+        title = clean(ev.get("SUMMARY"))
+        desc = clean(ev.get("DESCRIPTION"))
+        pick = re.search(ARMORY_PICKS, title.lower())
+        folky = re.search(TRAD_WORDS, title.lower()) or re.search(ARMORY_DESC_WORDS, desc.lower())
+        if not (pick or ("music" in cats and folky)):
+            continue
+        m = re.match(r"(\d{8})(?:T(\d{4}))?", ev.get("DTSTART", ""))
+        if not m:
+            continue
+        d = dt.datetime.strptime(m.group(1), "%Y%m%d").date()
+        t = dt.datetime.strptime(m.group(2), "%H%M").time() if m.group(2) else None
+        if len(desc) > 160:
+            desc = desc[:157].rsplit(" ", 1)[0] + "…"
+        out.append(tag(event(d, t, title, "Arts at the Armory", detail=desc,
+                             url=ev.get("URL", ARMORY_PAGE), tags=["folk"])))
+    return out
+
+
+# --------------------------------------------------------------------------------------
 # Page output
 # --------------------------------------------------------------------------------------
 SOURCES = [
     ("Club Passim", PASSIM_URL, lambda days: read_passim()),
+    ("BCMFest", BCMFEST_URL, lambda days: read_bcmfest()),
     ("The Burren", BURREN_URL, lambda days: read_burren()),
     ("McCarthy's & Toad", MCC_PAGE, read_mccarthys),
+    ("Arts at the Armory", ARMORY_PAGE, lambda days: read_armory()),
+    ("Lizard Lounge", LIZARD_PAGE, read_lizard),
+    ("Sanders Theatre", "https://www.boxoffice.harvard.edu/", lambda days: read_sanders()),
+    ("Global Arts Live", GAL_URL, lambda days: read_gal()),
 ]
 
 CSS = """
@@ -463,6 +669,34 @@ def ics(events):
     return "\r\n".join(lines) + "\r\n"
 
 
+def merge_bcmfest(events):
+    """Passim's own list shows BCMFest nights as just "Boston Celtic Music Festival".
+    Pair each festival card with such a Passim listing (same kind of venue, within a day,
+    since the two pages don't always agree), keep Passim's date and time, which come from
+    its ticketing, and take the festival's name and lineup."""
+    fest = [e for e in events if e["src"] == "bcmfest"]
+    generic = [e for e in events if e["src"] == "clubpassim"
+               and re.search(r"celtic music festival|bcmfest", e["title"], re.I)]
+    drop, done = set(), set()
+    for slack in (0, 1):  # exact date+time matches first, then up to a day apart
+        for card in fest:
+            if id(card) in done:
+                continue
+            at_club = card["venue"] == "Club Passim"
+            cands = [p for p in generic if id(p) not in drop
+                     and (p["venue"] == "Club Passim") == at_club
+                     and abs((dt.date.fromisoformat(p["date"]) -
+                              dt.date.fromisoformat(card["date"])).days) <= slack
+                     and (slack or p["time"] == card["time"])]
+            if not cands:
+                continue
+            best = min(cands, key=lambda p: (p["date"] != card["date"], p["time"] != card["time"]))
+            drop.add(id(best))
+            done.add(id(card))
+            card.update(date=best["date"], time=best["time"], timetext=best["timetext"])
+    return [e for e in events if id(e) not in drop]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--days", type=int, default=60, help="how many days ahead to list (default 60)")
@@ -485,6 +719,7 @@ def main():
         except Exception as ex:  # keep going with the other venues
             status.append((name, url, False, 0, f"{type(ex).__name__}: {ex}"))
             print(f"{name}: FAILED - {ex}", file=sys.stderr)
+    events = merge_bcmfest(events)
     # drop exact duplicates
     seen, uniq = set(), []
     for e in sorted(events, key=lambda e: (e["date"], e["time"], e["venue"])):
