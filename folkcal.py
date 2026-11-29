@@ -784,7 +784,9 @@ def render(events, status, days):
         foot.append(f'<a href="{esc(url)}">{esc(name)}</a>: ' +
                     (f"{n} listings" if ok else f'<span class="err">could not read ({esc(err)})</span>'))
     stamp = now().strftime("%a %b %d %Y, %I:%M %p").replace(" 0", " ")
-    names = [f'<a href="{esc(url)}">{esc(name)}</a>' for name, url, _ in SOURCES]
+    # like the checkboxes, name only the venues with something listed right now
+    names = [f'<a href="{esc(url)}">{esc(name)}</a>' for name, url, _ in SOURCES
+             if re.sub(r"\W+", "", name.lower()) in present]
     venue_links = (", ".join(names[:-1]) + ", and " + names[-1]) if len(names) > 2 \
         else " and ".join(names)
     return f"""<!DOCTYPE html>
