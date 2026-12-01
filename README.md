@@ -60,6 +60,13 @@ On Windows you can double-click `update-folkcal.bat` instead, which refreshes th
   Each event's name links to the venue's page for it. Where the venue gives a separate ticket
   page (the Burren, Club Passim, Global Arts Live, and McCarthy's shows with a "Buy Tickets"
   button, mostly upstairs concerts), a small **tickets** button follows the time.
+
+  Every listing also has a **+ calendar** button. It opens a menu that adds that one event to
+  Google Calendar, Outlook.com, Outlook / Microsoft 365, or Yahoo Calendar (each opens that
+  service's new-event form, filled in), or downloads a one-event `.ics` file for Apple Calendar
+  and anything else. The `.ics` file is made in the browser when clicked, so nothing extra is
+  stored on the site. The end time comes from a listed range ("2-5pm") if there is one,
+  otherwise two hours after the start; events with no start time are added as all-day events.
   BCMFest and Sanders Theatre names already link straight to their ticket pages.
 
   A collapsible **Regular events** box lists each recurring session, jam or series once, by

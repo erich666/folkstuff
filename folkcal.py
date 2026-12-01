@@ -684,6 +684,14 @@ a.title:hover{color:#a0522d}
 a.tix{font:12px system-ui,sans-serif;color:#fff;background:#a0522d;padding:0 6px;border-radius:3px;
       text-decoration:none;white-space:nowrap;vertical-align:1px}
 a.tix:hover{background:#5a2a0c}
+button.cal{font:12px system-ui,sans-serif;color:#5a2a0c;background:#fff;border:1px solid #c9b79a;
+           border-radius:3px;padding:0 6px;cursor:pointer;vertical-align:1px;text-indent:0}
+button.cal:hover{background:#f6efe2}
+#calmenu{position:absolute;z-index:5;background:#fff;border:1px solid #c9b79a;border-radius:6px;
+         box-shadow:0 3px 12px rgba(0,0,0,.15);padding:.3rem 0;font:14px system-ui,sans-serif;min-width:13rem}
+#calmenu a{display:block;padding:.3rem .9rem;color:#222;text-decoration:none;text-indent:0}
+#calmenu a:hover{background:#f6efe2}
+#calmenu .note{padding:.3rem .9rem 0;color:#888;font-size:11px;border-top:1px solid #eee;margin-top:.2rem}
 .detail{display:block;color:#666;font-size:.88rem;text-indent:0}
 .hidden{display:none}
 footer{margin-top:2rem;color:#777;font-size:.85rem;font-family:system-ui,sans-serif}
@@ -723,6 +731,95 @@ apply();
 """
 
 
+# "+ calendar" menu: links that open a new-event form in Google, Outlook.com, Microsoft 365 and
+# Yahoo, plus a one-event .ics file made in the browser (Apple Calendar and anything else).
+# Nothing extra is stored on the site. A raw string, so JavaScript's backslashes survive.
+CAL_JS = r"""
+const CAL_NOTE='From the Folk & Trad Concert Report, https://erich666.github.io/folkstuff/ - check the venue for exact times.';
+function calInfo(btn){
+  const li=btn.closest('li'), a=li.querySelector('.title'), det=li.querySelector('.detail');
+  return {title:a.textContent.trim(), venue:li.querySelector('.venue').textContent.trim(),
+          url:a.href||'', detail:det?det.textContent.trim():'',
+          ds:btn.dataset.ds, de:btn.dataset.de, allDay:btn.dataset.ds.length===10};
+}
+const compact=s=>s.replace(/[-:]/g,'');
+const local=iso=>compact(iso.slice(0,19));                      // 20261204T193000
+const utc=iso=>new Date(iso).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');  // ...Z
+const calBody=i=>[i.detail,i.url,CAL_NOTE].filter(Boolean).join('\n\n');
+function calLinks(i){
+  const q=o=>Object.entries(o).map(([k,v])=>k+'='+encodeURIComponent(v)).join('&');
+  const g={action:'TEMPLATE',text:i.title,location:i.venue,details:calBody(i),
+           dates:i.allDay?compact(i.ds)+'/'+compact(i.de):local(i.ds)+'/'+local(i.de)};
+  if(!i.allDay) g.ctz='America/New_York';
+  const ms={path:'/calendar/action/compose',rru:'addevent',subject:i.title,location:i.venue,
+            body:calBody(i),startdt:i.ds,enddt:i.de,allday:String(i.allDay)};
+  const y={v:60,title:i.title,in_loc:i.venue,desc:calBody(i)};
+  if(i.allDay){y.st=compact(i.ds);y.dur='allday';}else{y.st=utc(i.ds);y.et=utc(i.de);}
+  return [['Google Calendar','https://calendar.google.com/calendar/render?'+q(g)],
+          ['Outlook.com','https://outlook.live.com/calendar/0/deeplink/compose?'+q(ms)],
+          ['Outlook / Microsoft 365 (work, school)','https://outlook.office.com/calendar/0/deeplink/compose?'+q(ms)],
+          ['Yahoo Calendar','https://calendar.yahoo.com/?'+q(y)]];
+}
+function calIcs(i){
+  const e=s=>s.replace(/\\/g,'\\\\').replace(/([,;])/g,'\\$1').replace(/\r?\n/g,'\\n');
+  const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//folkstuff//Folk & Trad Concert Report//EN',
+           'BEGIN:VEVENT','UID:'+compact(i.ds)+'-'+i.title.toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,40)+'@folkstuff',
+           'DTSTAMP:'+utc(new Date().toISOString())];
+  if(i.allDay) L.push('DTSTART;VALUE=DATE:'+compact(i.ds),'DTEND;VALUE=DATE:'+compact(i.de));
+  else L.push('DTSTART:'+utc(i.ds),'DTEND:'+utc(i.de));
+  L.push('SUMMARY:'+e(i.title),'LOCATION:'+e(i.venue),'DESCRIPTION:'+e(calBody(i)));
+  if(i.url) L.push('URL:'+i.url);
+  L.push('END:VEVENT','END:VCALENDAR');
+  return L.join('\r\n')+'\r\n';
+}
+const calMenu=document.createElement('div'); calMenu.id='calmenu'; calMenu.hidden=true;
+calMenu.setAttribute('role','menu'); document.body.appendChild(calMenu);
+document.addEventListener('click',ev=>{
+  const btn=ev.target.closest('button.cal');
+  if(!btn){ if(!calMenu.contains(ev.target)) calMenu.hidden=true; return; }
+  if(!calMenu.hidden && calMenu.owner===btn){ calMenu.hidden=true; return; }
+  const i=calInfo(btn); calMenu.textContent='';
+  const add=(text,href,dl)=>{const a=document.createElement('a'); a.textContent=text; a.href=href;
+    a.setAttribute('role','menuitem'); if(dl) a.download=dl; else {a.target='_blank'; a.rel='noopener';}
+    a.addEventListener('click',()=>setTimeout(()=>calMenu.hidden=true,0)); calMenu.appendChild(a);};
+  for(const [text,href] of calLinks(i)) add(text,href);
+  add('Apple Calendar / other (.ics file)',
+      URL.createObjectURL(new Blob([calIcs(i)],{type:'text/calendar'})),
+      (i.title.replace(/[^\w\- ]+/g,'').trim().slice(0,50)||'event')+'.ics');
+  const n=document.createElement('div'); n.className='note';
+  n.textContent=i.allDay?'No start time listed, so this is added as an all-day event.'
+                        :'The end time is an estimate unless the venue lists one.';
+  calMenu.appendChild(n);
+  const r=btn.getBoundingClientRect();
+  calMenu.style.left=(scrollX+Math.max(4,Math.min(r.left,innerWidth-240)))+'px';
+  calMenu.style.top=(scrollY+r.bottom+4)+'px';
+  calMenu.hidden=false; calMenu.owner=btn;
+});
+document.addEventListener('keydown',ev=>{ if(ev.key==='Escape') calMenu.hidden=true; });
+"""
+
+
+def cal_times(e):
+    """Start and end for "add to calendar", as ISO strings with the UTC offset
+    ("2026-12-04T19:30:00-05:00"), or plain dates for an all-day event (end date exclusive).
+    The end comes from a range in the time text ("2-5pm", "11am-6:30pm") if there is one,
+    otherwise two hours after the start."""
+    d = dt.date.fromisoformat(e["date"])
+    if not e["time"]:
+        return d.isoformat(), (d + dt.timedelta(days=1)).isoformat()
+    tz = TZ or dt.timezone(dt.timedelta(hours=-5))
+    start = dt.datetime.combine(d, dt.time.fromisoformat(e["time"]), tz)
+    end = start + dt.timedelta(hours=2)
+    m = re.search(r"-\s*(\d{1,2})(?::(\d\d))?\s*([ap])m", e.get("timetext", ""), re.I)
+    if m:
+        h = int(m.group(1)) % 12 + (12 if m.group(3).lower() == "p" else 0)
+        cand = start.replace(hour=h, minute=int(m.group(2) or 0))
+        if cand <= start:
+            cand += dt.timedelta(days=1)
+        end = cand
+    return start.isoformat(), end.isoformat()
+
+
 def render(events, status, days):
     esc = html.escape
     by_day = {}
@@ -745,6 +842,9 @@ def render(events, status, days):
             tm = f' <span class="time">[{esc(e["timetext"])}]</span>' if e["timetext"] else ""
             if e.get("tickets") and e["tickets"] != e["url"]:
                 tm += f' <a class="tix" href="{esc(e["tickets"])}">tickets</a>'
+            cs, ce = cal_times(e)
+            tm += (f' <button type="button" class="cal" data-ds="{cs}" data-de="{ce}" '
+                   f'aria-haspopup="true">+ calendar</button>')
             det = f'<span class="detail">{esc(e["detail"])}</span>' if e["detail"] else ""
             items.append(f'<li data-venue="{esc(e["venue"])}" data-src="{e["src"]}" '
                          f'data-tags="{" ".join(e["tags"])}">{title} - '
@@ -815,7 +915,7 @@ This is a not-for-profit hobby project. The page has no ads, tracking, or analyt
 nothing about its visitors; your checkbox choices are saved only in your own browser.
 <div class="repo">Source code, documentation, and how to add a venue:
 <a href="https://github.com/erich666/folkstuff">github.com/erich666/folkstuff</a></div></footer>
-<script>{JS}</script>
+<script>{JS}{CAL_JS}</script>
 </body></html>
 """
 
