@@ -85,6 +85,18 @@ def parse_time(s):
     return None, s
 
 
+def split_show_times(s):
+    """'6pm & 8:30pm' -> ['6pm', '8:30pm'] (two shows). '6 & 8:30pm' -> ['6pm', '8:30pm'].
+    A range such as '2-5pm' or a single time is returned as it is."""
+    s = (s or "").strip().rstrip(":").strip()
+    parts = [p for p in re.split(r"\s*(?:&|\band\b|,|/)\s*", s) if p]
+    if len(parts) < 2 or not all(re.fullmatch(r"\d{1,2}(?::\d\d)?\s*([ap]\.?m\.?)?", p, re.I)
+                                 for p in parts):
+        return [s]
+    last = re.search(r"[ap]\.?m\.?", parts[-1], re.I)
+    return [p if re.search(r"[ap]\.?m", p, re.I) or not last else p + last.group() for p in parts]
+
+
 def fmt_time(t):
     if t is None:
         return ""
@@ -210,14 +222,16 @@ BURREN_URL = "https://www.burren.com/music.html"
 
 def read_burren():
     s = fetch(BURREN_URL)
-    out, date, room, cur = [], None, "", None
+    out, date, room, cur, group = [], None, "", None, []
+    # group: the listing(s) for the latest show; "6pm & 8:30pm" makes one listing per show time
     # a show with tickets has a "More Info" button linking to its ticket page, after its text
     for cls, body, tix in re.findall(
             r'class="(HEADER|Room|Time|BAND|Text)"\s*>(.*?)</(?:td|span)>|'
             r'href="(https?://tickets\.24hourmusic\.com/[^"]+)"', s, re.S):
         if tix:
-            if out and cur is None and not out[-1]["tickets"]:
-                out[-1]["tickets"] = html.unescape(tix)
+            if group and cur is None and not group[0]["tickets"]:
+                for g in group:
+                    g["tickets"] = html.unescape(tix)
             continue
         txt = clean(body)
         if cls == "HEADER":
@@ -228,13 +242,16 @@ def read_burren():
         elif cls == "Time":
             cur = {"time": txt}
         elif cls == "BAND" and cur is not None and txt and date:
-            cur["title"] = txt
-            t, ttxt = parse_time(cur["time"])
-            e = event(date, t, txt, f"Burren {room}".strip(), timetext=ttxt, url=BURREN_URL)
-            out.append(e)
+            group = []
+            for part in split_show_times(cur["time"]):
+                t, ttxt = parse_time(part)
+                group.append(event(date, t, txt, f"Burren {room}".strip(), timetext=ttxt,
+                                   url=BURREN_URL))
+            out += group
             cur = None
-        elif cls == "Text" and out and txt and not out[-1]["detail"]:
-            out[-1]["detail"] = txt
+        elif cls == "Text" and group and txt and not group[0]["detail"]:
+            for g in group:
+                g["detail"] = txt
     for e in out:
         # Burren titles are ALL CAPS; soften them, but keep a leading series name as-is
         e["title"] = re.sub(r"[A-Z][A-Z'&.\-]*(?:\s+[A-Z][A-Z'&.\-]*)*",
