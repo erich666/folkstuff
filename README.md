@@ -69,6 +69,11 @@ On Windows you can double-click `update-folkcal.bat` instead, which refreshes th
   otherwise two hours after the start; events with no start time are added as all-day events.
   BCMFest and Sanders Theatre names already link straight to their ticket pages.
 
+  Sold-out shows get a gray **SOLD OUT** badge instead, still linking to the ticket page.
+  Passim says which shows are sold out in its listings. For the Burren and McCarthy's, whose
+  tickets are sold through 24 Hour Music, the script asks the ticket site for each listed show's
+  status (the same request its ticket page makes, which gives each show time separately).
+
   A collapsible **Regular events** box lists each recurring session, jam or series once, by
   weekday. Unchecking "recurring events" removes them from the day-by-day list, which roughly
   halves it, while the box still shows them. An event counts as recurring when the venue's calendar

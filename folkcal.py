@@ -186,6 +186,8 @@ def read_passim():
         out.append(tag(event(date, time, title, venue, timetext=ttxt, detail=detail, url=url,
                              tags=["folk"], tickets=tix.group(1) if tix else ""),
                        [c.lower() for c in cats]))
+        if re.search(r"sold[\s_-]*out", li, re.I):
+            out[-1]["soldout"] = True
     # Remaining events: JSON
     m = re.search(r"var remEvents\s*=\s*", s)
     if m:
@@ -204,13 +206,15 @@ def read_passim():
             cost = ev.get("cost")
             price = (f"${cost}{ev.get('cost_member') or ''}" if cost not in (None, "", 0) else "")
             if ev.get("sold_out"):
-                price = "SOLD OUT"
+                price = ""  # shown as a "sold out" badge instead
             detail = " · ".join(x for x in [clean(ev.get("detail")), price] if x)
             cats = [c.lower() for c in (ev.get("cats") or {}).values()]
             tix = ev.get("purchase_url") or ""
             out.append(tag(event(d.date(), d.time(), title, venue, detail=detail,
                                  url=ev.get("permalink", ""), tags=["folk"],
                                  tickets=tix if tix.startswith("http") else ""), cats))
+            if ev.get("sold_out"):
+                out[-1]["soldout"] = True
     return out
 
 
@@ -254,7 +258,7 @@ def read_burren():
                 g["detail"] = txt
     for e in out:
         # Burren titles are ALL CAPS; soften them, but keep a leading series name as-is
-        e["title"] = re.sub(r"[A-Z][A-Z'&.\-]*(?:\s+[A-Z][A-Z'&.\-]*)*",
+        e["title"] = re.sub(r"[A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ'&.\-]*(?:\s+[A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ'&.\-]*)*",
                             lambda m: smart_title(m.group()) if len(m.group()) > 3 else m.group(),
                             e["title"])
         tag(e)
@@ -701,6 +705,9 @@ a.title:hover{color:#a0522d}
 a.tix{font:12px system-ui,sans-serif;color:#fff;background:#a0522d;padding:0 6px;border-radius:3px;
       text-decoration:none;white-space:nowrap;vertical-align:1px}
 a.tix:hover{background:#5a2a0c}
+.soldout{font:12px system-ui,sans-serif;color:#fff;background:#777;padding:0 6px;border-radius:3px;
+         text-decoration:none;white-space:nowrap;vertical-align:1px;text-transform:uppercase;letter-spacing:.03em}
+a.soldout:hover{background:#555}
 button.cal{font:12px system-ui,sans-serif;color:#5a2a0c;background:#fff;border:1px solid #c9b79a;
            border-radius:3px;padding:0 6px;cursor:pointer;vertical-align:1px;text-indent:0}
 button.cal:hover{background:#f6efe2}
@@ -857,7 +864,11 @@ def render(events, status, days):
             title = (f'<a class="title" href="{esc(e["url"])}">{esc(e["title"])}</a>'
                      if e["url"] else f'<span class="title">{esc(e["title"])}</span>')
             tm = f' <span class="time">[{esc(e["timetext"])}]</span>' if e["timetext"] else ""
-            if e.get("tickets") and e["tickets"] != e["url"]:
+            if e.get("soldout"):  # in place of the tickets button; still links to the ticket page
+                link = e.get("tickets") or e["url"]
+                tm += (f' <a class="soldout" href="{esc(link)}">sold out</a>' if link
+                       else ' <span class="soldout">sold out</span>')
+            elif e.get("tickets") and e["tickets"] != e["url"]:
                 tm += f' <a class="tix" href="{esc(e["tickets"])}">tickets</a>'
             cs, ce = cal_times(e)
             tm += (f' <button type="button" class="cal" data-ds="{cs}" data-de="{ce}" '
@@ -989,6 +1000,44 @@ def merge_bcmfest(events):
     return [e for e in events if id(e) not in drop]
 
 
+def mark_sold_out_24hm(events):
+    """The Burren and McCarthy's sell tickets through 24 Hour Music. Its ticket page loads the
+    list of shows (one per show time) from performancelist.asp as JSON, with a status such as
+    "SaleIcon": "sold out" or "buy tickets". Mark the matching listings sold out."""
+    from concurrent.futures import ThreadPoolExecutor
+    ids = {}
+    for e in events:
+        m = re.search(r"tickets\.24hourmusic\.com/eventperformances\.asp\?evt=(\d+)", e.get("tickets", ""))
+        if m:
+            ids.setdefault(m.group(1), []).append(e)
+
+    def shows(evt):
+        url = ("https://tickets.24hourmusic.com/include/widgets/events/performancelist.asp?"
+               f"fromDate=&toDate=&venue=0&city=&swEvent={evt}&category=0&searchString=&searchType=0"
+               "&showHidden=1&showPackages=0&action=perf&listPageSize=30&listMaxSize=0&page=1&cp=0")
+        try:
+            return evt, json.loads(fetch(url)).get("performance", [])
+        except Exception:
+            return evt, []  # can't tell: leave the listing as it is
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for evt, perfs in pool.map(shows, ids):
+            status = {}
+            for p in perfs:
+                try:
+                    when = dt.datetime.strptime(p["PerformanceDateTime"], "%A, %B %d, %Y %I:%M:%S %p")
+                except (KeyError, ValueError):
+                    continue
+                sold = "sold" in f'{p.get("SaleIcon", "")} {p.get("DisplayIcon", "")}'.lower()
+                status[(when.date().isoformat(), when.strftime("%H:%M"))] = sold
+                status.setdefault((when.date().isoformat(), None), sold)
+            for e in ids[evt]:
+                sold = status.get((e["date"], e["time"]), status.get((e["date"], None)))
+                if sold:
+                    e["soldout"] = True
+    return events
+
+
 PLACEHOLDER = r"\s*((club|venue|we're|we are)\s+)?closed\b|\s*no (event|show)s?\b|\s*private (event|party)\b"
 
 
@@ -1030,6 +1079,8 @@ def main():
             status.append((name, url, False, 0, f"{type(ex).__name__}: {ex}"))
             print(f"{name}: FAILED - {ex}", file=sys.stderr)
     events = mark_recurring(merge_revels(merge_bcmfest(events)))
+    mark_sold_out_24hm(  # only for listings that will be shown, to keep requests down
+[e for e in events if "folk" in e["tags"] and "nonmusic" not in e["tags"]])
     # This page is about folk & trad: keep only music tagged folk (see tag()), and drop
     # placeholders such as Passim's "club closed" on holidays
     events = [e for e in events if "folk" in e["tags"] and "nonmusic" not in e["tags"]
