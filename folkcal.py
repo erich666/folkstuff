@@ -470,6 +470,10 @@ def read_sanders():
                                                f"{price[0]}–{price[1]}")
             out.append(tag(event(d.date(), d.time(), title, "Sanders Theatre", detail=detail,
                                  url=HBO_ARTICLE + art["Id"])))
+            # "Available Number" is the count of seats left for this performance
+            left = str(p.get("Available Number", "")).strip()
+            if left.lstrip("-").isdigit() and int(left) <= 0:
+                out[-1]["soldout"] = True
     return out
 
 
@@ -997,6 +1001,8 @@ def merge_bcmfest(events):
             drop.add(id(best))
             done.add(id(card))
             card.update(date=best["date"], time=best["time"], timetext=best["timetext"])
+            if best.get("soldout"):  # Passim's listing knows whether it's sold out
+                card["soldout"] = True
     return [e for e in events if id(e) not in drop]
 
 
@@ -1035,6 +1041,27 @@ def mark_sold_out_24hm(events):
                 sold = status.get((e["date"], e["time"]), status.get((e["date"], None)))
                 if sold:
                     e["soldout"] = True
+    return events
+
+
+def mark_sold_out_gal(events):
+    """Global Arts Live sells through Tessitura (my.globalartslive.org/<id>). An available show's
+    page offers "Choose from Available Items". Mark a show sold out only when its page says
+    "sold out" and offers nothing to buy, so a passing mention of "sold out" can't trip it."""
+    from concurrent.futures import ThreadPoolExecutor
+    todo = [e for e in events if "my.globalartslive.org/" in e.get("tickets", "")]
+
+    def check(e):
+        try:
+            page = fetch(e["tickets"])
+        except Exception:
+            return  # can't tell: leave the listing as it is
+        text = clean(re.sub(r"(?s)<(script|style)[^>]*>.*?</\1>", "", page))
+        if re.search(r"sold\s*out", text, re.I) and "Choose from Available Items" not in text:
+            e["soldout"] = True
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(check, todo))
     return events
 
 
@@ -1079,8 +1106,9 @@ def main():
             status.append((name, url, False, 0, f"{type(ex).__name__}: {ex}"))
             print(f"{name}: FAILED - {ex}", file=sys.stderr)
     events = mark_recurring(merge_revels(merge_bcmfest(events)))
-    mark_sold_out_24hm(  # only for listings that will be shown, to keep requests down
-[e for e in events if "folk" in e["tags"] and "nonmusic" not in e["tags"]])
+    shown_events = [e for e in events if "folk" in e["tags"] and "nonmusic" not in e["tags"]]
+    mark_sold_out_24hm(shown_events)  # only listings that will be shown, to keep requests down
+    mark_sold_out_gal(shown_events)
     # This page is about folk & trad: keep only music tagged folk (see tag()), and drop
     # placeholders such as Passim's "club closed" on holidays
     events = [e for e in events if "folk" in e["tags"] and "nonmusic" not in e["tags"]
