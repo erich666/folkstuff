@@ -117,8 +117,12 @@ address isn't written into the code. For the published page it's a repository va
 `gh variable set FOLKCAL_CONTACT --repo erich666/folkstuff`). For a local build, set the
 environment variable of the same name. Without it, the page leaves the link out.
 
-GitHub pauses scheduled workflows in a repository with no activity for 60 days. If the page stops
-updating, re-enable the workflow on the Actions tab (or push any commit).
+GitHub pauses scheduled workflows in a repository with no activity for 60 days, and this build
+makes no commits. So each run also has a small **keepalive** job that re-enables the workflow,
+which restarts that 60-day count; the daily rebuild keeps going without anyone needing to push.
+If the page ever does stop updating (the "Updated" date at the bottom gets old), open the
+Actions tab, select "Build and publish page", and enable it or press **Run workflow**; pushing
+any commit also restarts it.
 
 ### Other hosting
 

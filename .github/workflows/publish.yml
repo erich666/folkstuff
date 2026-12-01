@@ -42,3 +42,17 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # GitHub pauses scheduled workflows after 60 days with no repository activity, and this
+  # build makes no commits. Re-enabling this workflow each run restarts that 60-day count,
+  # so the daily rebuild keeps going without anyone pushing. A separate job, so it runs even
+  # on a day the build fails.
+  keepalive:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Keep the daily schedule from being paused
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/publish.yml/enable"
