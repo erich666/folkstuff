@@ -42,7 +42,7 @@ Needs Python 3.9 or later. Nothing else to install.
 ```
 python folkcal.py            # writes index.html, events.json, events.ics next to the script
 python folkcal.py --open     # ...and opens the page in your browser
-python folkcal.py --days 30  # list 30 days ahead instead of the default 60
+python folkcal.py --days 30  # list only 30 days ahead (default: everything announced)
 python folkcal.py --out C:\some\folder   # write the output somewhere else
 ```
 
@@ -93,6 +93,11 @@ On Windows you can double-click `update-folkcal.bat` instead, which refreshes th
 - **`events.ics`**: the same listings as a calendar file, for importing into or subscribing from
   Google Calendar, Outlook, Apple Calendar, etc.
 - **`events.json`**: the raw data, if you want to do something else with it.
+
+**How far ahead:** every listing a venue has announced is shown, however far off (shows go on
+sale months ahead). The exception is repeats the script fills in itself, McCarthy's weekly and
+monthly events and the Druid's music hours, which would otherwise go on forever: those are filled
+in 60 days ahead (`--repeat-days` to change it).
 
 These three files are generated, so they are not kept in the repository.
 

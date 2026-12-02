@@ -3,7 +3,7 @@
 folkcal.py - build a WMBR-style "concert report" for Boston-area folk & trad music.
 
 Run:   python folkcal.py            (writes index.html, events.json, events.ics next to this file)
-       python folkcal.py --days 45  (how far ahead to list; default 60)
+       python folkcal.py --days 45  (list only 45 days ahead; default: everything the venues list)
        python folkcal.py --open     (also open the page in your browser)
 
 Uses only the Python standard library. Each venue has its own small reader function
@@ -674,6 +674,8 @@ def read_druid(days):
 # --------------------------------------------------------------------------------------
 # Page output
 # --------------------------------------------------------------------------------------
+REPEAT_DAYS = 60  # how far ahead to fill in repeating events (see main)
+
 SOURCES = [
     ("Club Passim", PASSIM_URL, lambda days: read_passim()),
     ("BCMFest", BCMFEST_URL, lambda days: read_bcmfest()),
@@ -848,7 +850,7 @@ def cal_times(e):
     return start.isoformat(), end.isoformat()
 
 
-def render(events, status, days):
+def render(events, status, days, rep_days):
     esc = html.escape
     by_day = {}
     for e in events:
@@ -906,7 +908,7 @@ def render(events, status, days):
                    f'sessions, jams, and series - click to see list</summary><p class="note">Each is listed once here. Uncheck '
                    f'"recurring events" above to take them out of the day-by-day list. Holidays '
                    f'and skipped weeks show only in the day-by-day list, so check there or with '
-                   f'the venue.</p>{"".join(wk_parts)}</details>') if wk_parts else ""
+                   f'the venue. Weekly and monthly events are filled in {rep_days} days ahead.</p>{"".join(wk_parts)}</details>') if wk_parts else ""
     foot = []
     for name, url, ok, n, err in status:
         foot.append(f'<a href="{esc(url)}">{esc(name)}</a>: ' +
@@ -922,13 +924,15 @@ def render(events, status, days):
              if re.sub(r"\W+", "", name.lower()) in present]
     venue_links = (", ".join(names[:-1]) + ", and " + names[-1]) if len(names) > 2 \
         else " and ".join(names)
+    span = (f"for the next {days} days" if days > 0
+            else "as far ahead as the venues have announced")
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Folk &amp; Trad Concert Report</title><style>{CSS}</style></head>
 <body>
 <h1>The Folk &amp; Trad Concert Report</h1>
-<p class="sub">Folk, traditional, and roots music around Somerville and Cambridge for the next {days} days, gathered from
+<p class="sub">Folk, traditional, and roots music around Somerville and Cambridge, {span}, gathered from
 the venues' own calendars: {venue_links}. Lineups and times change, so please check the venue's
 site before you go, and get tickets from the venue.</p>
 <div class="controls">{''.join(srcs)}
@@ -1085,18 +1089,24 @@ def mark_recurring(events, min_count=4):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--days", type=int, default=60, help="how many days ahead to list (default 60)")
+    ap.add_argument("--days", type=int, default=0,
+                    help="list only this many days ahead (default: everything the venues have announced)")
+    ap.add_argument("--repeat-days", type=int, default=REPEAT_DAYS,
+                    help=f"how far ahead to fill in weekly and monthly repeats (default {REPEAT_DAYS})")
     ap.add_argument("--out", default=str(OUT), help="folder to write the page into")
     ap.add_argument("--open", action="store_true", help="open the page in a browser when done")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    end = TODAY + dt.timedelta(days=a.days)
+    # Venues' own listings are kept as far ahead as they go; repeats the script fills in itself
+    # (McCarthy's repeating events, the Druid's weekly hours) stop at --repeat-days.
+    end = TODAY + dt.timedelta(days=a.days) if a.days > 0 else dt.date.max
+    rep_days = min(a.repeat_days, a.days) if a.days > 0 else a.repeat_days
     events, status = [], []
     for name, url, reader in SOURCES:
         key = re.sub(r"\W+", "", name.lower())
         try:
-            got = [e for e in reader(a.days) if TODAY.isoformat() <= e["date"] <= end.isoformat()]
+            got = [e for e in reader(rep_days) if TODAY.isoformat() <= e["date"] <= end.isoformat()]
             for e in got:
                 e["src"] = key
             events += got
@@ -1126,7 +1136,7 @@ def main():
         if k not in seen:
             seen.add(k)
             uniq.append(e)
-    (out / "index.html").write_text(render(uniq, status, a.days), encoding="utf-8")
+    (out / "index.html").write_text(render(uniq, status, a.days, rep_days), encoding="utf-8")
     (out / "events.json").write_text(json.dumps(uniq, indent=1, ensure_ascii=False), encoding="utf-8")
     (out / "events.ics").write_text(ics(uniq), encoding="utf-8", newline="")
     print(f"Wrote {out / 'index.html'} ({len(uniq)} events)")
