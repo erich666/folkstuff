@@ -127,7 +127,7 @@ TRAD_WORDS = r"irish|scottish|celtic|session|trad|fiddl|old[- ]?tim|bluegrass|fo
              r"shape[- ]note|sacred harp|mariachi|flamenco|o.donovan legacy|protest music|" \
              r"protest song|tuvan|throat sing|pizzica|talharpa|griot|kora\b|balafon|master musicians|" \
              r"\btraditional\b|bagpipe|uilleann|bodhr|concertina|banjo|mandolin|dobro|appalachian|" \
-             r"gnawa|sevdah|sweetback sisters"
+             r"gnawa|sevdah|sweetback sisters|\bfaun\b|pagan folk"
 NONMUSIC_WORDS = r"trivia|comedy|karaoke|line danc|bingo|quiz|stand[- ]?up|spins\b|\bdj\b|" \
                  r"symposium|yearbook|lecture|commencement|storyslam|podcast|poetry|acrobat|\bcirque\b|circus"
 
