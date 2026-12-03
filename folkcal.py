@@ -126,9 +126,37 @@ TRAD_WORDS = r"irish|scottish|celtic|session|trad|fiddl|old[- ]?tim|bluegrass|fo
              r"western swing|bal folk|klezmer|gypsy jazz|django|revels|morris|pub sing|windborne|" \
              r"shape[- ]note|sacred harp|mariachi|flamenco|o.donovan legacy|protest music|" \
              r"protest song|tuvan|throat sing|pizzica|talharpa|griot|kora\b|balafon|master musicians|" \
-             r"\btraditional\b|bagpipe|uilleann|bodhr|concertina|banjo|mandolin|dobro|appalachian"
+             r"\btraditional\b|bagpipe|uilleann|bodhr|concertina|banjo|mandolin|dobro|appalachian|" \
+             r"gnawa|sevdah|sweetback sisters"
 NONMUSIC_WORDS = r"trivia|comedy|karaoke|line danc|bingo|quiz|stand[- ]?up|spins\b|\bdj\b|" \
-                 r"symposium|yearbook|lecture|commencement|storyslam|podcast|poetry"
+                 r"symposium|yearbook|lecture|commencement|storyslam|podcast|poetry|acrobat|\bcirque\b|circus"
+
+
+# Stricter words for longer descriptions, which mention "acoustic", "session", "tradition"
+# and so on for all sorts of music. Used where a listing has only a title and its own page
+# has to be read (Arts at the Armory, Global Arts Live, Somerville Theatre & Crystal Ballroom).
+DESC_WORDS = r"\bfolk\b|folk music|traditional music|traditional (?:folk|songs?|melod|repertoire)|" \
+             r"celtic|irish|scottish|bluegrass|old[- ]time(?! (?:big band|jazz|swing))|fiddl|ballad|" \
+             r"shanties|string band|griot|\bkora\b|gnawa|sevdah|roots music"
+
+
+def folk_from_pages(events, page_text, workers=6):
+    """For listings not already tagged folk, read each one's own page (once per URL) with
+    page_text(url) and tag it folk if the description has one of DESC_WORDS."""
+    from concurrent.futures import ThreadPoolExecutor
+    todo = sorted({e["url"] for e in events if "folk" not in e["tags"] and e["url"]})
+
+    def get(url):
+        try:
+            return url, clean(page_text(url)).lower()
+        except Exception:
+            return url, ""  # can't read it: judge by the title alone
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        found = {u for u, text in pool.map(get, todo) if re.search(DESC_WORDS, text)}
+    for e in events:
+        if e["url"] in found:
+            e["tags"] = sorted(set(e["tags"]) | {"folk"})
+    return events
 
 
 def tag(e, extra=()):
@@ -504,7 +532,9 @@ def read_gal():
                              detail=clean(body.group(1)) if body else "",
                              url=GAL_URL.rstrip("/") + t.group(1),
                              tickets=tix.group(1) if tix else "")))
-    return out
+    # the home page gives a title and a line or two; the show's own page says more
+    return folk_from_pages(out, lambda u: (re.search(
+        r'(?s)views-field-body.*?field-content">(.*?)</div>\s*</div>', fetch(u)) or [""])[0])
 
 
 # --------------------------------------------------------------------------------------
@@ -516,9 +546,6 @@ ARMORY_PAGE = "https://artsatthearmory.org/upcoming-events/"
 ARMORY_ICS = "https://artsatthearmory.org/events.ics"
 ARMORY_PICKS = r"pub sing|windborne|shape[- ]note|sacred harp|shanty|ukulele|honky ?tonk|" \
                r"bcmfest|gnoss|ceili|contra|sing-?along|song circle"
-# stricter words for descriptions, which mention "acoustic" etc. for all sorts of events
-ARMORY_DESC_WORDS = r"\bfolk\b|folk music|traditional music|celtic|irish|scottish|bluegrass|" \
-                    r"old[- ]time|fiddl|ballad|shanties|string band"
 
 
 def ics_events(text):
@@ -543,7 +570,7 @@ def read_armory():
         title = clean(ev.get("SUMMARY"))
         desc = clean(ev.get("DESCRIPTION"))
         pick = re.search(ARMORY_PICKS, title.lower())
-        folky = re.search(TRAD_WORDS, title.lower()) or re.search(ARMORY_DESC_WORDS, desc.lower())
+        folky = re.search(TRAD_WORDS, title.lower()) or re.search(DESC_WORDS, desc.lower())
         if not (pick or ("music" in cats and folky)):
             continue
         m = re.match(r"(\d{8})(?:T(\d{4}))?", ev.get("DTSTART", ""))
@@ -674,6 +701,102 @@ def read_druid(days):
 # --------------------------------------------------------------------------------------
 # Page output
 # --------------------------------------------------------------------------------------
+# --------------------------------------------------------------------------------------
+# Somerville Theatre and its Crystal Ballroom (Davis Sq.) - two WordPress sites from the
+# same owner, each with an events page listing title, date, time and a Ticketmaster link.
+# Most shows are rock, comedy, film and the like, and titles alone rarely say what kind of
+# music it is, so each show's own page is read for folk words (DESC_WORDS).
+# --------------------------------------------------------------------------------------
+STHEATRE_URL = "https://www.somervilletheatre.com/events/"
+CRYSTAL_URL = "https://www.crystalballroomboston.com/events/"
+
+
+def davis_title(title):
+    """'Vivo Performing Arts presents: Damir Imamović' -> ('Damir Imamović', 'Vivo Performing Arts')"""
+    title = re.sub(r"\s*\*[^*]*\*\s*", " ", title).strip()  # "*NEW DATE*"
+    m = re.match(r"(.+?)\s+presents?:?\s+(.+)", title, re.I)
+    if m and len(m.group(1).split()) <= 5:
+        title, who = m.group(2), m.group(1)
+    else:
+        who = ""
+    if title.isupper():
+        title = smart_title(title)
+    return title, who
+
+
+def davis_page_text(url):
+    s = re.sub(r"(?s)<(script|style|noscript)[^>]*>.*?</\1>", "", fetch(url))
+    m = re.search(r'(?s)class="entry-content"(.*?)(?:Now Playing|class="gform|</article>)', s)
+    return clean(m.group(1) if m else "")
+
+
+def read_davis():
+    out = []
+    st = fetch(STHEATRE_URL)
+    for blk in st.split('<div class="wp_theatre_event">')[1:]:
+        t = re.search(r'event_title">(.*?)</div>', blk, re.S)
+        d = re.search(r'event_startdate">(.*?)</div>', blk)
+        if not (t and d):
+            continue
+        try:
+            date = dt.datetime.strptime(clean(d.group(1)), "%B %d, %Y").date()
+        except ValueError:
+            continue
+        tm = re.search(r'event_starttime">(.*?)</div>', blk)
+        time, _ = parse_time(clean(tm.group(1)) if tm else "")
+        title, who = davis_title(clean(t.group(1)))
+        link = re.search(r'href="(https?://[^"]+/production/[^"]+)"', blk)
+        tix = re.search(r'href="(https?://[^"]+)"[^>]*wp_theatre_event_tickets_url', blk)
+        out.append(event(date, time, title, "Somerville Theatre",
+                         detail=f"Presented by {who}" if who else "",
+                         url=link.group(1) if link else STHEATRE_URL,
+                         tickets=tix.group(1) if tix else ""))
+    cb = fetch(CRYSTAL_URL)
+    for art in re.findall(r'<article id="event-(.*?)</article>', cb, re.S):
+        t = re.search(r'<h2 class="entry-title"><a href="([^"]+)"[^>]*>(.*?)</a>', art, re.S)
+        d = re.search(r'fa-calendar[^>]*></i>\s*\w+,\s*(\w+ \d+, \d{4})', art)
+        if not (t and d):
+            continue
+        try:
+            date = dt.datetime.strptime(d.group(1), "%b %d, %Y").date()
+        except ValueError:
+            continue
+        tm = re.search(r"Show\s+(\d[^<]*?(?:am|pm))", art, re.I)
+        time, _ = parse_time(tm.group(1) if tm else "")
+        title, who = davis_title(clean(t.group(2)))
+        tix = re.search(r'href="(https?://[^"]+)"[^>]*>\s*Purchase Tickets', art)
+        out.append(event(date, time, title, "Crystal Ballroom",
+                         detail=f"Presented by {who}" if who else "", url=t.group(1),
+                         tickets=tix.group(1) if tix else ""))
+    out = [tag(e) for e in out if not re.search(r"\bpass\b", e["title"], re.I)]  # festival passes
+    return folk_from_pages(out, davis_page_text)
+
+
+def merge_davis(events):
+    """Somerville Theatre and the Crystal Ballroom also host BCMFest and Global Arts Live shows,
+    which those sources list already, often with more detail. Fold such a listing into the
+    other source's listing on the same date when their names share a distinctive word; that
+    listing then belongs to both sources and shows if either checkbox is on."""
+    stop = {"the", "and", "with", "of", "a", "an", "at", "in", "band", "presents", "global", "arts",
+            "live", "bcm", "bcmfest", "boston", "celtic", "music", "festival", "evening", "night",
+            "vivo", "performing", "trio", "quartet", "series", "legacy", "brian", "o'donovan"}
+    words = lambda s: {w for w in re.findall(r"[a-zà-ÿ']+", s.lower()) if w not in stop and len(w) > 3}
+    mine = [e for e in events if e["src"] == "somervilletheatrecrystalballroom"]
+    others = [e for e in events if e["src"] != "somervilletheatrecrystalballroom"]
+    keep = []
+    for m in mine:
+        hits = [o for o in others if o["date"] == m["date"] and words(m["title"]) & words(o["title"])]
+        for o in hits:
+            if m["src"] not in o["src"].split():
+                o["src"] += " " + m["src"]
+            if "folk" in m["tags"]:  # e.g. Global Arts Live's title said nothing folky, ours did
+                o["tags"] = sorted(set(o["tags"]) | {"folk"})
+            if o["venue"] in ("Global Arts Live", "Passim Presents"):  # no hall named
+                o["venue"] = f'{o["venue"]} @ {m["venue"]}'
+        if not hits:
+            keep.append(m)
+    return others + keep
+
 REPEAT_DAYS = 60  # how far ahead to fill in repeating events (see main)
 
 SOURCES = [
@@ -683,6 +806,7 @@ SOURCES = [
     ("McCarthy's & Toad", MCC_PAGE, read_mccarthys),
     ("The Druid", DRUID_PAGE, read_druid),
     ("Arts at the Armory", ARMORY_PAGE, lambda days: read_armory()),
+    ("Somerville Theatre & Crystal Ballroom", STHEATRE_URL, lambda days: read_davis()),
     ("Global Arts Live", GAL_URL, lambda days: read_gal()),
     ("Sanders Theatre", "https://www.boxoffice.harvard.edu/", lambda days: read_sanders()),
     ("Revels", REVELS_PAGE, lambda days: read_revels()),
@@ -1115,7 +1239,7 @@ def main():
         except Exception as ex:  # keep going with the other venues
             status.append((name, url, False, 0, f"{type(ex).__name__}: {ex}"))
             print(f"{name}: FAILED - {ex}", file=sys.stderr)
-    events = mark_recurring(merge_revels(merge_bcmfest(events)))
+    events = mark_recurring(merge_revels(merge_davis(merge_bcmfest(events))))
     shown_events = [e for e in events if "folk" in e["tags"] and "nonmusic" not in e["tags"]]
     mark_sold_out_24hm(shown_events)  # only listings that will be shown, to keep requests down
     mark_sold_out_gal(shown_events)

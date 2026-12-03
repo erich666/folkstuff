@@ -21,7 +21,8 @@ It reads the venues' own websites and writes a plain static web page, organized 
 | [BCMFest](https://www.passim.org/bcmfest/), Passim's Boston Celtic Music Festival (January) | The ticket cards at the bottom of the current year's festival page. Passim's own list shows festival nights only as "Boston Celtic Music Festival", so the script merges the two: date and time from Passim's listing, name and lineup from the festival page. |
 | [Arts at the Armory](https://artsatthearmory.org/upcoming-events/) (Somerville) | Its calendar feed (`events.ics`). Only folk-flavored music events are kept; see below. |
 | [Sanders Theatre](https://www.boxoffice.harvard.edu/) (Harvard) | Harvard Box Office: its events page lists productions at all Harvard venues, and each production's page lists its performances; those at Sanders are kept. About 25 page fetches per run. |
-| [Global Arts Live](https://www.globalartslive.org/) (Boston and Cambridge) | Its home page, which lists the season with date, time and stage. |
+| [Somerville Theatre](https://www.somervilletheatre.com/events/) and its [Crystal Ballroom](https://www.crystalballroomboston.com/events/) (Davis Sq., Somerville), one checkbox | Each site's events page (title, date, time, Ticketmaster link). Most shows there are rock, comedy and film, and titles rarely say what kind of music it is, so each show's own page is read for folk words (about 30 page fetches per run). |
+| [Global Arts Live](https://www.globalartslive.org/) (Boston and Cambridge) | Its home page, which lists the season with date, time and stage. For shows whose title and blurb don't say, the show's own page is read for folk words. |
 | [Revels](https://revels.org/shows-events/) (Midwinter Revels, pub sings, chantey sings, RiverSing...) | The request behind its events page, which returns each upcoming event's title, date or date range, and link. Event pages have no structured time or venue, so the venue is guessed from known hall names on the page. |
 
 Each source has its own checkbox at the top of the page.
@@ -31,6 +32,9 @@ performances at Sanders Theatre, or a Revels chantey sing in the Burren's calend
 is kept, since it has exact times, and it counts for both sources: it shows if either checkbox is
 on. A Revels event no other source lists appears on its own; a multi-day run appears once, on its
 first day, with the date range.
+
+Somerville Theatre and the Crystal Ballroom also host BCMFest and Global Arts Live shows. Those
+are listed once, from BCMFest or Global Arts Live, and count for both checkboxes in the same way.
 
 Passim's other festival, campfire., isn't read separately: its shows appear in Passim's regular
 listings when scheduled.
@@ -58,7 +62,7 @@ On Windows you can double-click `update-folkcal.bat` instead, which refreshes th
   remembers your choices in the browser.
 
   Each event's name links to the venue's page for it. Where the venue gives a separate ticket
-  page (the Burren, Club Passim, Global Arts Live, and McCarthy's shows with a "Buy Tickets"
+  page (the Burren, Club Passim, Global Arts Live, Somerville Theatre and the Crystal Ballroom, and McCarthy's shows with a "Buy Tickets"
   button, mostly upstairs concerts), a small **tickets** button follows the time.
 
   Every listing also has a **+ calendar** button. It opens a menu that adds that one event to
@@ -80,7 +84,8 @@ On Windows you can double-click `update-folkcal.bat` instead, which refreshes th
     seats left for each performance; zero means sold out.
   - **Global Arts Live**: the show's ticket page is checked; it counts as sold out only if it
     says "sold out" and offers no tickets.
-  - Not checked: BCMFest shows sold on Ticketmaster (which blocks automated reading), Arts at the
+  - Not checked: Somerville Theatre, the Crystal Ballroom and BCMFest shows sold on Ticketmaster
+    (which blocks automated reading), Arts at the
     Armory (no sales status in its feed, and various outside ticket sellers), and the Druid (no
     tickets).
 
@@ -152,20 +157,24 @@ are published**; everything else is dropped from the page, the calendar file and
   plus words for traditional music from elsewhere (Tuvan, pizzica, talharpa, griot, kora...) and
   the Burren's Celtic "Brian O'Donovan Legacy Series". Everything from Passim, BCMFest, Revels,
   the Druid and the Armory's chosen events counts as folk.
-- `nonmusic`: trivia, comedy, karaoke, line dancing, DJ nights, poetry, lectures, and so on. This
-  wins over `folk`.
+- `nonmusic`: trivia, comedy, karaoke, line dancing, DJ nights, poetry, lectures, circus, and so
+  on. This wins over `folk`.
+- Where a listing's own page is read (Global Arts Live, Somerville Theatre & Crystal Ballroom, the
+  Armory's descriptions), a stricter list, `DESC_WORDS`, is used on the description: "folk",
+  "traditional music", Celtic, Irish, bluegrass, old-time, griot, kora, sevdah... Descriptions
+  use words like "tradition", "session" and "acoustic" for all kinds of music, jazz included.
 - `session`: "session" or "jam" in the title (kept in the data, not used on the page).
 - `recurring`: see the Regular events box above.
 
 Keyword matching will sometimes guess wrong. If a folk act is missing, add a word from its title
 or description (or its name) to `TRAD_WORDS`; if something non-folk gets through, make the word
-that let it in more specific. Venues that are mostly other kinds of music (Global Arts Live,
-Sanders Theatre, Toad) contribute only what matches.
+that let it in more specific. Venues that are mostly other kinds of music (Global Arts Live, Somerville Theatre & Crystal
+Ballroom, Sanders Theatre, Toad) contribute only what matches.
 
 **Arts at the Armory** hosts a lot besides music (markets, comedy, film, dance), so only some of
 its events are listed: anything whose title matches `ARMORY_PICKS` (Pub Sing, Windborne, shape-note,
 shanties, ceili, contra, ukulele, honky-tonk...), plus music events whose title has a folk word or
-whose description has a stronger one (`ARMORY_DESC_WORDS`: folk, Celtic, Irish, bluegrass,
+whose description has a stronger one (`DESC_WORDS`: folk, Celtic, Irish, bluegrass,
 old-time, fiddle...). To always include a particular act or series, add its name to `ARMORY_PICKS`.
 
 ## Adding a venue
