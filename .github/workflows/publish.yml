@@ -4,6 +4,7 @@ name: Build and publish page
 on:
   schedule:
     - cron: "17 9 * * *"   # daily, about 4-5am Boston time (cron is in UTC)
+    - cron: "47 15 * * *"  # again about 10-11am, since GitHub sometimes delays or skips scheduled runs
   workflow_dispatch:        # "Run workflow" button on the Actions tab
   push:
     branches: [main]

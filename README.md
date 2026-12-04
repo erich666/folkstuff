@@ -104,6 +104,9 @@ sale months ahead). The exception is repeats the script fills in itself, McCarth
 monthly events and the Druid's music hours, which would otherwise go on forever: those are filled
 in 60 days ahead (`--repeat-days` to change it).
 
+The page marks "today" and hides days already past using the visitor's clock (in Boston time),
+so it stays right even if a day's rebuild runs late.
+
 These three files are generated, so they are not kept in the repository.
 
 ## Putting it on a website
@@ -113,7 +116,8 @@ These three files are generated, so they are not kept in the repository.
 **https://erich666.github.io/folkstuff/** is rebuilt automatically by GitHub Actions
 ([`.github/workflows/publish.yml`](.github/workflows/publish.yml)):
 
-- daily at about 4–5am Boston time,
+- daily at about 4–5am Boston time, and again at about 10–11am, since GitHub sometimes delays
+  or skips scheduled runs,
 - on every push to `main`,
 - and whenever you press **Run workflow** on the repository's Actions tab.
 

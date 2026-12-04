@@ -858,6 +858,15 @@ footer .repo{margin-top:1rem;padding-top:.6rem;border-top:1px solid #e3d9c6;font
 """
 
 JS = """
+// The page is built once a day, early in the morning, and GitHub sometimes runs that late or
+// skips it. So the browser works out today's date in Boston itself: earlier days are hidden
+// and "today" goes on the right day, whenever the page was built.
+const todayISO=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(new Date());
+document.querySelectorAll('section[data-date]').forEach(s=>{
+  s.querySelectorAll('.today').forEach(x=>x.remove());
+  if(s.dataset.date<todayISO) s.classList.add('past');
+  else if(s.dataset.date===todayISO) s.querySelector('h2').insertAdjacentHTML('beforeend','<span class="today"> — today</span>');
+});
 const boxes=[...document.querySelectorAll('.controls input')];
 function apply(){
   const on=Object.fromEntries(boxes.map(b=>[b.value,b.checked]));
@@ -870,7 +879,7 @@ function apply(){
   document.querySelectorAll('.weekly .wd').forEach(d=>
     d.classList.toggle('hidden',!d.querySelector('li:not(.hidden)')));
   document.querySelectorAll('section').forEach(s=>
-    s.classList.toggle('hidden',!s.querySelector('li:not(.hidden)')));
+    s.classList.toggle('hidden',s.classList.contains('past')||!s.querySelector('li:not(.hidden)')));
   const none=document.getElementById('none');
   if(none) none.classList.toggle('hidden',!!document.querySelector('section:not(.hidden)'));
   localStorage.setItem('folkcal',JSON.stringify(on));
@@ -988,7 +997,7 @@ def render(events, status, days, rep_days):
             srcs.append(f'<label><input type="checkbox" value="v:{key}" checked> {esc(name)}</label>')
     for day in sorted(by_day):
         d = dt.date.fromisoformat(day)
-        label = d.strftime("%A, %b. ") + str(d.day) + (" — today" if d == TODAY else "")
+        label = d.strftime("%A, %b. ") + str(d.day)
         items = []
         for e in sorted(by_day[day], key=lambda e: (e["time"] or "99", e["venue"], e["title"])):
             title = (f'<a class="title" href="{esc(e["url"])}">{esc(e["title"])}</a>'
@@ -1007,7 +1016,8 @@ def render(events, status, days, rep_days):
             items.append(f'<li data-venue="{esc(e["venue"])}" data-src="{e["src"]}" '
                          f'data-tags="{" ".join(e["tags"])}">{title} - '
                          f'<span class="venue">{esc(e["venue"])}</span>{tm}{det}</li>')
-        parts.append(f'<section><h2>{esc(label)}</h2><ul>{"".join(items)}</ul></section>')
+        today = '<span class="today"> — today</span>' if d == TODAY else ""  # the script redoes this
+        parts.append(f'<section data-date="{day}"><h2>{esc(label)}{today}</h2><ul>{"".join(items)}</ul></section>')
     # "Every week" box: each recurring event once, grouped by weekday
     weekly = {}
     for e in events:
