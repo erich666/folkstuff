@@ -1083,7 +1083,8 @@ This page is an independent listing, not connected with any of these venues; the
 theirs. Spot a mistake? The venue's own site is the authority{contact_html}.
 This is a not-for-profit hobby project. The page has no ads, tracking, or analytics, and collects
 nothing about its visitors; your checkbox choices are saved only in your own browser.<br><br>
-You might also be interested in my <a href="https://erich666.github.io/facone/">Folk Arts Center calendar page</a>.<br>
+You might also be interested in my <a href="https://erich666.github.io/facone/">Folk Arts Center calendar page</a>,
+or my <a href="https://erich666.github.io/boston_song_sessions/">Boston song sessions list</a> of pub sings and chantey sings.<br>
 Other calendars (by others): <a href="https://bostonshows.org">music around Boston</a>;
 <a href="https://bostonjazzcalendar.com/">jazz around Boston</a>.
 <div class="repo">Source code, documentation, and how to add a venue:
