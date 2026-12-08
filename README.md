@@ -89,6 +89,14 @@ On Windows you can double-click `update-folkcal.bat` instead, which refreshes th
     Armory (no sales status in its feed, and various outside ticket sellers), and the Druid (no
     tickets).
 
+  A **Show map** button opens a map of the venues: one dot per venue, bigger for more listings,
+  following the checkboxes. Clicking a dot lists what's on there, with each date linking to its
+  listing. The map uses [Leaflet](https://leafletjs.com/), kept in the `leaflet` folder and copied
+  next to the page, and loads OpenStreetMap's map images only when the button is pressed. Venue
+  locations are the `PLACES` table in `folkcal.py`; a listing whose venue isn't in it is left off
+  the map, and the note under the map names it. To add a venue, add its name pattern and
+  coordinates (from its street address on openstreetmap.org).
+
   A collapsible **Regular events** box lists each recurring session, jam or series once, by
   weekday. Unchecking "recurring events" removes them from the day-by-day list, which roughly
   halves it, while the box still shows them. An event counts as recurring when the venue's calendar

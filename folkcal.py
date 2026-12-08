@@ -797,6 +797,30 @@ def merge_davis(events):
             keep.append(m)
     return others + keep
 
+# --------------------------------------------------------------------------------------
+# Map: where each listing is. Venue names are matched in order (first match wins), so put
+# the more specific ones first. Coordinates are from OpenStreetMap for each street address.
+# A listing whose venue matches none of these is left off the map, and the map says so.
+# --------------------------------------------------------------------------------------
+PLACES = [
+    (r"crystal ballroom|somerville theat", "Somerville Theatre & Crystal Ballroom", 42.39665, -71.12303),
+    (r"the platform|takeda theat|tempo stage", "The Platform (Global Arts Live)", 42.36368, -71.08270),
+    (r"arrow street", "Arrow Street Arts", 42.37079, -71.11459),
+    (r"rockwell", "The Rockwell", 42.39557, -71.12186),
+    (r"cutler majestic", "Emerson Cutler Majestic Theatre", 42.35155, -71.06512),
+    (r"sanders", "Sanders Theatre", 42.37601, -71.11512),
+    (r"armory", "Arts at the Armory", 42.38966, -71.10600),
+    (r"burren", "The Burren", 42.39539, -71.12174),
+    (r"mccarthy|\btoad\b", "McCarthy's & Toad", 42.38897, -71.12001),
+    (r"druid", "The Druid", 42.37376, -71.10016),
+    (r"club passim", "Club Passim", 42.37429, -71.12002),
+]
+
+
+def place_of(venue):
+    return next((i for i, (pat, *_rest) in enumerate(PLACES) if re.search(pat, venue, re.I)), None)
+
+
 REPEAT_DAYS = 60  # how far ahead to fill in repeating events (see main)
 
 SOURCES = [
@@ -851,6 +875,14 @@ button.cal:hover{background:#f6efe2}
 footer{margin-top:2rem;color:#777;font-size:.85rem;font-family:system-ui,sans-serif}
 footer .err{color:#a00}
 footer .repo{margin-top:1rem;padding-top:.6rem;border-top:1px solid #e3d9c6;font-size:.9rem}
+#mapline{margin:.8rem 0 .3rem}
+#mapbtn{font:1.02rem system-ui,sans-serif;padding:8px 20px;border:2px solid #a0522d;border-radius:6px;
+        color:#a0522d;background:#fff;cursor:pointer}
+#mapbtn:hover{background:#f6efe2}
+#map{height:24rem;margin:.4rem 0 .2rem;border:1px solid #c9b79a;border-radius:8px;background:#f6efe2}
+.mapnote{font:12px system-ui,sans-serif;color:#888;margin:0 0 .5rem}
+.leaflet-popup-content{font:13px/1.4 system-ui,sans-serif;max-height:18rem;overflow-y:auto}
+.leaflet-popup-content .ev{display:block;margin:.35rem 0 0}
 .weekly{margin:1rem 0 .5rem;padding:.4rem .8rem;background:#f6efe2;border:1px solid #e3d9c6;border-radius:6px}
 .weekly summary{cursor:pointer;font-weight:bold;color:#5a2a0c}
 .weekly .note{color:#666;font-size:.88rem;margin:.4rem 0}
@@ -883,6 +915,7 @@ function apply(){
   const none=document.getElementById('none');
   if(none) none.classList.toggle('hidden',!!document.querySelector('section:not(.hidden)'));
   localStorage.setItem('folkcal',JSON.stringify(on));
+  if(window.drawMap) drawMap(true);
 }
 try{const s=JSON.parse(localStorage.getItem('folkcal')||'{}');boxes.forEach(b=>{if(b.value in s)b.checked=s[b.value]})}catch(e){}
 boxes.forEach(b=>b.addEventListener('change',apply));
@@ -897,6 +930,46 @@ apply();
 # "+ calendar" menu: links that open a new-event form in Google, Outlook.com, Microsoft 365 and
 # Yahoo, plus a one-event .ics file made in the browser (Apple Calendar and anything else).
 # Nothing extra is stored on the site. A raw string, so JavaScript's backslashes survive.
+MAP_JS = r"""
+// Map (Leaflet, kept with the page; tiles from OpenStreetMap), loaded only on "Show map".
+// One dot per venue, sized by how many of its listings are showing.
+let map=null,dots=[];
+function vis(k){return [...document.querySelectorAll('section:not(.hidden) li[data-p="'+k+'"]:not(.hidden)')]}
+function h(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML}
+function popup(k){
+  const g=new Map();
+  vis(k).forEach(li=>{const key=li.querySelector('.title').textContent;
+    if(!g.has(key))g.set(key,[]);g.get(key).push(li)});
+  let s='<b>'+h(P[k].name)+'</b>',n=0;
+  for(let [key,lis] of g){
+    if(++n>25){s+='<span class="ev"><i>and '+(g.size-25)+' more…</i></span>';break}
+    const seen=new Set();lis=lis.filter(li=>!seen.has(li.dataset.d)&&seen.add(li.dataset.d));  // two shows a day: once
+    const shown=lis.slice(0,6).map(li=>'<a href="#'+li.id+'">'+h(li.dataset.d)+'</a>').join(', ');
+    s+='<span class="ev">'+h(key)+'<br>'+shown+(lis.length>6?', … ('+lis.length+' dates)':'')+'</span>';
+  }
+  return s}
+window.drawMap=function(fit){if(!map)return;const pts=[];
+  dots.forEach((m,k)=>{const c=vis(k).length;
+    if(c){m.setRadius(5+3*Math.sqrt(c));m.addTo(map);pts.push(m.getLatLng())}else m.remove()});
+  if(fit&&pts.length)map.fitBounds(L.latLngBounds(pts),{padding:[25,25],maxZoom:15})};
+function initMap(){map=L.map('map');
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,
+    attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
+  dots=P.map((p,k)=>L.circleMarker([p.lat,p.lon],{color:'#5a2a0c',weight:1.5,fillColor:'#a0522d',
+    fillOpacity:.55}).bindPopup(()=>popup(k)));
+  drawMap(true)}
+function toggleMap(){const box=document.getElementById('mapbox'),b=document.getElementById('mapbtn');
+  const show=box.classList.contains('hidden');box.classList.toggle('hidden',!show);
+  b.textContent=show?'Hide map':'Show map';
+  if(!show)return;if(map){map.invalidateSize();drawMap(true);return}
+  const css=document.createElement('link');css.rel='stylesheet';css.href='leaflet/leaflet.css';
+  document.head.appendChild(css);
+  const js=document.createElement('script');js.src='leaflet/leaflet.js';js.onload=initMap;
+  js.onerror=()=>{document.getElementById('map').textContent='Sorry, the map could not be loaded.'};
+  document.head.appendChild(js)}
+const mb=document.getElementById('mapbtn');if(mb)mb.addEventListener('click',toggleMap);
+"""
+
 CAL_JS = r"""
 const CAL_NOTE='From the Folk & Trad Concert Report, https://erich666.github.io/folkstuff/ - check the venue for exact times.';
 function calInfo(btn){
@@ -990,6 +1063,8 @@ def render(events, status, days, rep_days):
         by_day.setdefault(e["date"], []).append(e)
     parts = []
     srcs = []
+    places, place_idx, n_item = [], {}, 0
+    unmapped = sorted({e["venue"] for e in events if place_of(e["venue"]) is None})
     present = {s for e in events for s in e["src"].split()}
     for name, url, _ in SOURCES:
         key = re.sub(r"\W+", "", name.lower())
@@ -1013,8 +1088,16 @@ def render(events, status, days, rep_days):
             tm += (f' <button type="button" class="cal" data-ds="{cs}" data-de="{ce}" '
                    f'aria-haspopup="true">+ calendar</button>')
             det = f'<span class="detail">{esc(e["detail"])}</span>' if e["detail"] else ""
+            pl = place_of(e["venue"])
+            if pl is not None and pl not in place_idx:
+                place_idx[pl] = len(places)
+                _, pname, lat, lon = PLACES[pl]
+                places.append({"name": pname, "lat": lat, "lon": lon})
+            n_item += 1
+            mapattr = (f' id="e{n_item}" data-p="{place_idx[pl]}" data-d="{d:%a}, {d:%b} {d.day}"'
+                       if pl is not None else "")
             items.append(f'<li data-venue="{esc(e["venue"])}" data-src="{e["src"]}" '
-                         f'data-tags="{" ".join(e["tags"])}">{title} - '
+                         f'data-tags="{" ".join(e["tags"])}"{mapattr}>{title} - '
                          f'<span class="venue">{esc(e["venue"])}</span>{tm}{det}</li>')
         today = '<span class="today"> — today</span>' if d == TODAY else ""  # the script redoes this
         parts.append(f'<section data-date="{day}"><h2>{esc(label)}{today}</h2><ul>{"".join(items)}</ul></section>')
@@ -1058,6 +1141,15 @@ def render(events, status, days, rep_days):
              if re.sub(r"\W+", "", name.lower()) in present]
     venue_links = (", ".join(names[:-1]) + ", and " + names[-1]) if len(names) > 2 \
         else " and ".join(names)
+    map_html = "" if not places else (
+        '<div id="mapline"><button id="mapbtn" type="button">Show map</button></div>'
+        '<div id="mapbox" class="hidden"><div id="map"></div><p class="mapnote">One dot per venue; '
+        'bigger dots have more listings. Click a dot to see what\'s on there. The checkboxes above '
+        'also filter the map.' + (" Not on the map: " + esc("; ".join(unmapped)) + "." if unmapped else "")
+        + '</p></div>')
+    places_json = json.dumps(places, ensure_ascii=False).replace("</", "<\\/")
+    map_privacy = (" If you click \u201cShow map\u201d, your browser then loads the map images "
+                   "from OpenStreetMap.") if places else ""
     span = (f"for the next {days} days" if days > 0
             else "as far ahead as the venues have announced")
     return f"""<!DOCTYPE html>
@@ -1074,6 +1166,7 @@ site before you go, and get tickets from the venue.</p>
 <button type="button" data-venues="off">no venues</button></span>
 <label><input type="checkbox" value="opt:recurring" checked> recurring events</label>
 <a href="events.ics">calendar (.ics)</a></div>
+{map_html}
 {weekly_html}
 <p id="none" class="hidden">Nothing to show with these choices: check a venue above, or press
 "all venues".</p>
@@ -1082,14 +1175,14 @@ site before you go, and get tickets from the venue.</p>
 This page is an independent listing, not connected with any of these venues; the listings are
 theirs. Spot a mistake? The venue's own site is the authority{contact_html}.
 This is a not-for-profit hobby project. The page has no ads, tracking, or analytics, and collects
-nothing about its visitors; your checkbox choices are saved only in your own browser.<br><br>
+nothing about its visitors; your checkbox choices are saved only in your own browser.{map_privacy}<br><br>
 You might also be interested in my <a href="https://erich666.github.io/facone/">Folk Arts Center calendar page</a>,
 or my <a href="https://erich666.github.io/boston_song_sessions/">Boston song sessions list</a> of pub sings and chantey sings.<br>
 Other calendars (by others): <a href="https://bostonshows.org">music around Boston</a>;
 <a href="https://bostonjazzcalendar.com/">jazz around Boston</a>.
 <div class="repo">Source code, documentation, and how to add a venue:
 <a href="https://github.com/erich666/folkstuff">github.com/erich666/folkstuff</a></div></footer>
-<script>{JS}{CAL_JS}</script>
+<script>const P={places_json};{JS}{CAL_JS}{MAP_JS}</script>
 </body></html>
 """
 
@@ -1274,6 +1367,10 @@ def main():
         if k not in seen:
             seen.add(k)
             uniq.append(e)
+    leaflet = Path(__file__).resolve().parent / "leaflet"
+    if leaflet.is_dir() and (out / "leaflet").resolve() != leaflet:
+        import shutil
+        shutil.copytree(leaflet, out / "leaflet", dirs_exist_ok=True)
     (out / "index.html").write_text(render(uniq, status, a.days, rep_days), encoding="utf-8")
     (out / "events.json").write_text(json.dumps(uniq, indent=1, ensure_ascii=False), encoding="utf-8")
     (out / "events.ics").write_text(ics(uniq), encoding="utf-8", newline="")
