@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Folk & Trad Concert Report tab icon: a fiddle and bow, in the page's colors -->
+  <rect width="64" height="64" rx="12" fill="#fdfbf6"/>
+  <g transform="translate(32 31) rotate(-38) scale(0.72) translate(-50 -53)">
+    <!-- body -->
+    <path fill="#a0522d" stroke="#5a2a0c" stroke-width="2.5"
+          d="M50,42 C58,42 65,45 65,52 C65,58 59,60 59,64 C59,68 68,72 68,82 C68,92 59,96 50,96
+             C41,96 32,92 32,82 C32,72 41,68 41,64 C41,60 35,58 35,52 C35,45 42,42 50,42 Z"/>
+    <!-- neck, pegbox and scroll -->
+    <rect x="46.5" y="9" width="7" height="36" rx="2" fill="#5a2a0c"/>
+    <circle cx="50" cy="7" r="5.5" fill="#5a2a0c"/>
+    <!-- fingerboard over the body, tailpiece, bridge -->
+    <rect x="47.5" y="40" width="5" height="30" rx="2" fill="#5a2a0c"/>
+    <path d="M46,80 L54,80 L52.5,92 L47.5,92 Z" fill="#5a2a0c"/>
+    <rect x="43" y="73.5" width="14" height="3" rx="1.2" fill="#fdfbf6"/>
+  </g>
+  <!-- bow -->
+  <line x1="7" y1="39" x2="58" y2="60" stroke="#5a2a0c" stroke-width="3.6" stroke-linecap="round"/>
+</svg>

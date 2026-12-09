@@ -117,6 +117,10 @@ so it stays right even if a day's rebuild runs late.
 
 These three files are generated, so they are not kept in the repository.
 
+The tab icon (a fiddle and bow) is `favicon.svg`, with `favicon.ico` and `apple-touch-icon.png`
+made from it for older browsers and phone home screens. They and the `leaflet` folder are copied
+next to the page when it's written to another folder.
+
 ## Putting it on a website
 
 ### The published page

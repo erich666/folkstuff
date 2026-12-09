@@ -1155,7 +1155,9 @@ def render(events, status, days, rep_days):
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Folk &amp; Trad Concert Report</title><style>{CSS}</style></head>
+<title>Folk &amp; Trad Concert Report</title>
+<link rel="icon" href="favicon.ico" sizes="32x32"><link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png"><style>{CSS}</style></head>
 <body>
 <h1>The Folk &amp; Trad Concert Report</h1>
 <p class="sub">Folk, traditional, and roots music around Somerville and Cambridge, {span}, gathered from
@@ -1367,10 +1369,15 @@ def main():
         if k not in seen:
             seen.add(k)
             uniq.append(e)
-    leaflet = Path(__file__).resolve().parent / "leaflet"
-    if leaflet.is_dir() and (out / "leaflet").resolve() != leaflet:
+    # files kept with the script that the page uses: the map code and the tab icons
+    here = Path(__file__).resolve().parent
+    if out.resolve() != here:
         import shutil
-        shutil.copytree(leaflet, out / "leaflet", dirs_exist_ok=True)
+        if (here / "leaflet").is_dir():
+            shutil.copytree(here / "leaflet", out / "leaflet", dirs_exist_ok=True)
+        for f in ("favicon.svg", "favicon.ico", "apple-touch-icon.png"):
+            if (here / f).exists():
+                shutil.copy2(here / f, out / f)
     (out / "index.html").write_text(render(uniq, status, a.days, rep_days), encoding="utf-8")
     (out / "events.json").write_text(json.dumps(uniq, indent=1, ensure_ascii=False), encoding="utf-8")
     (out / "events.ics").write_text(ics(uniq), encoding="utf-8", newline="")
