@@ -958,7 +958,7 @@ function initMap(){map=L.map('map');
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,
     attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
   dots=P.map((p,k)=>L.circleMarker([p.lat,p.lon],{color:'#5a2a0c',weight:1.5,fillColor:'#a0522d',
-    fillOpacity:.55}).bindPopup(()=>popup(k)));
+    fillOpacity:.55}).bindTooltip(h(p.name)).bindPopup(()=>popup(k)));
   drawMap(true)}
 function toggleMap(){const box=document.getElementById('mapbox'),b=document.getElementById('mapbtn');
   const show=box.classList.contains('hidden');box.classList.toggle('hidden',!show);
@@ -1146,7 +1146,7 @@ def render(events, status, days, rep_days):
     map_html = "" if not places else (
         '<div id="mapline"><button id="mapbtn" type="button">Show map</button></div>'
         '<div id="mapbox" class="hidden"><div id="map"></div><p class="mapnote">One dot per venue; '
-        'bigger dots have more listings. Click a dot to see what\'s on there. The checkboxes above '
+        'bigger dots have more listings. Point at a dot for its name; click it to see what\'s on there. The checkboxes above '
         'also filter the map.' + (" Not on the map: " + esc("; ".join(unmapped)) + "." if unmapped else "")
         + '</p></div>')
     places_json = json.dumps(places, ensure_ascii=False).replace("</", "<\\/")

@@ -88,7 +88,7 @@ On Windows you can double-click `update-folkcal.bat` instead, which refreshes th
     and St. Brigid's Well (no tickets).
 
   A **Show map** button opens a map of the venues: one dot per venue, bigger for more listings,
-  following the checkboxes. Clicking a dot lists what's on there, with each date linking to its
+  following the checkboxes. Pointing at a dot shows the venue's name; clicking it lists what's on there, with each date linking to its
   listing. The map uses [Leaflet](https://leafletjs.com/), kept in the `leaflet` folder and copied
   next to the page, and loads OpenStreetMap's map images only when the button is pressed. Venue
   locations are the `PLACES` table in `folkcal.py`; a listing whose venue isn't in it is left off
