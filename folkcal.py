@@ -47,7 +47,9 @@ def fetch(url, data=None, expect=None):
             with urllib.request.urlopen(req, timeout=30) as r:
                 raw = r.read()
             if expect and expect.encode() not in raw:
-                raise OSError("the page had no event listings")
+                text = clean(re.sub(r"(?s)<(script|style)[^>]*>.*?</\1>", "", raw.decode("utf-8", "replace")))
+                raise OSError(f"the page had no event listings, just {text[:80]!r} "
+                              f"(status {r.status}, {len(raw)} bytes)")
             break
         except (OSError, http.client.HTTPException) as ex:
             if isinstance(ex, urllib.error.HTTPError) and ex.code != 429 and ex.code < 500:
