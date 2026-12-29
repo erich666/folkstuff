@@ -18,20 +18,20 @@ It reads the venues' own websites and writes a plain static web page, organized 
 | [The Burren](https://www.burren.com/music.html) (Davis Sq., Somerville), front and back rooms | The music page's HTML table. |
 | [McCarthy's & Toad](https://www.mccarthystoad.com/calendar) (Porter Sq., Cambridge), session table, Toad stage, upstairs | The JSON feed behind the calendar widget (Elfsight). Weekly and monthly repeats, skipped dates and rescheduled dates are worked out by the script. |
 | [The Druid](https://druidpub.com/music) (Inman Sq., Cambridge) | Its site lists no individual events, only weekly music hours ("Monday, Wednesday & Thursday 8pm onwards · Saturday 4pm onwards · Sunday 12pm onwards"). The script finds that line in the site's JavaScript and makes a weekly "Live music" listing for each of those days, so changes to the hours carry through. If the line can't be found, the footer shows the Druid as failed instead of listing stale hours. |
+| [St. Brigid's Well](https://www.instagram.com/saintbrigidswell/) (525 Medford St., Magoun Sq., Somerville) | **Not read automatically.** The pub posts its weekly sessions only on Instagram, so they are a small table in the script, `BRIGID_SESSIONS`: Tuesday 7pm, Saturday and Sunday 1:30pm, from its [December 2026 post](https://www.instagram.com/p/DgiwKtPvCWi/). When they change, edit the table and `BRIGID_AS_OF`, which each listing shows. |
 | [BCMFest](https://www.passim.org/bcmfest/), Passim's Boston Celtic Music Festival (January) | The ticket cards at the bottom of the current year's festival page. Passim's own list shows festival nights only as "Boston Celtic Music Festival", so the script merges the two: date and time from Passim's listing, name and lineup from the festival page. |
 | [Arts at the Armory](https://artsatthearmory.org/upcoming-events/) (Somerville) | Its calendar feed (`events.ics`). Only folk-flavored music events are kept; see below. |
-| [Sanders Theatre](https://www.boxoffice.harvard.edu/) (Harvard) | Harvard Box Office: its events page lists productions at all Harvard venues, and each production's page lists its performances; those at Sanders are kept. About 25 page fetches per run. |
 | [Somerville Theatre](https://www.somervilletheatre.com/events/) and its [Crystal Ballroom](https://www.crystalballroomboston.com/events/) (Davis Sq., Somerville), one checkbox | Each site's events page (title, date, time, Ticketmaster link). Most shows there are rock, comedy and film, and titles rarely say what kind of music it is, so each show's own page is read for folk words (about 30 page fetches per run). |
 | [Global Arts Live](https://www.globalartslive.org/) (Boston and Cambridge) | Its home page, which lists the season with date, time and stage. For shows whose title and blurb don't say, the show's own page is read for folk words. |
 | [Revels](https://revels.org/shows-events/) (Midwinter Revels, pub sings, chantey sings, RiverSing...) | The request behind its events page, which returns each upcoming event's title, date or date range, and link. Event pages have no structured time or venue, so the venue is guessed from known hall names on the page. |
 
 Each source has its own checkbox at the top of the page.
 
-**Overlaps:** when another source already lists a Revels event (for example the Midwinter Revels
-performances at Sanders Theatre, or a Revels chantey sing in the Burren's calendar), that listing
-is kept, since it has exact times, and it counts for both sources: it shows if either checkbox is
+**Overlaps:** when another source already lists a Revels event (for example a
+Revels chantey sing in the Burren's calendar), that listing is kept, since it has exact times, and it counts for both sources: it shows if either checkbox is
 on. A Revels event no other source lists appears on its own; a multi-day run appears once, on its
-first day, with the date range.
+first day (or today, once it has started), with the date range. That includes the Midwinter Revels
+at Sanders Theatre: the Harvard Box Office isn't read, so its performance times aren't listed.
 
 Somerville Theatre and the Crystal Ballroom also host BCMFest and Global Arts Live shows. Those
 are listed once, from BCMFest or Global Arts Live, and count for both checkboxes in the same way.
@@ -71,7 +71,7 @@ On Windows you can double-click `update-folkcal.bat` instead, which refreshes th
   and anything else. The `.ics` file is made in the browser when clicked, so nothing extra is
   stored on the site. The end time comes from a listed range ("2-5pm") if there is one,
   otherwise two hours after the start; events with no start time are added as all-day events.
-  BCMFest and Sanders Theatre names already link straight to their ticket pages.
+  BCMFest names already link straight to their ticket pages.
 
   Sold-out shows get a gray **SOLD OUT** badge instead, still linking to the ticket page:
 
@@ -80,14 +80,12 @@ On Windows you can double-click `update-folkcal.bat` instead, which refreshes th
   - **The Burren and McCarthy's** (tickets through 24 Hour Music): the script asks the ticket
     site for each listed show's status, the same request its ticket page makes, which gives
     each show time separately.
-  - **Sanders Theatre** (and the Revels performances there): Harvard Box Office's data gives the
-    seats left for each performance; zero means sold out.
   - **Global Arts Live**: the show's ticket page is checked; it counts as sold out only if it
     says "sold out" and offers no tickets.
   - Not checked: Somerville Theatre, the Crystal Ballroom and BCMFest shows sold on Ticketmaster
     (which blocks automated reading), Arts at the
-    Armory (no sales status in its feed, and various outside ticket sellers), and the Druid (no
-    tickets).
+    Armory (no sales status in its feed, and various outside ticket sellers), Revels, and the Druid
+    and St. Brigid's Well (no tickets).
 
   A **Show map** button opens a map of the venues: one dot per venue, bigger for more listings,
   following the checkboxes. Clicking a dot lists what's on there, with each date linking to its
@@ -185,7 +183,7 @@ are published**; everything else is dropped from the page, the calendar file and
 Keyword matching will sometimes guess wrong. If a folk act is missing, add a word from its title
 or description (or its name) to `TRAD_WORDS`; if something non-folk gets through, make the word
 that let it in more specific. Venues that are mostly other kinds of music (Global Arts Live, Somerville Theatre & Crystal
-Ballroom, Sanders Theatre, Toad) contribute only what matches.
+Ballroom, Toad) contribute only what matches.
 
 **Arts at the Armory** hosts a lot besides music (markets, comedy, film, dance), so only some of
 its events are listed: anything whose title matches `ARMORY_PICKS` (Pub Sing, Windborne, shape-note,
@@ -197,8 +195,7 @@ old-time, fiddle...). To always include a particular act or series, add its name
 
 Each venue is one function (`read_passim`, `read_burren`, `read_gal`, ...) that returns a list
 of events built with `event(date, time, title, venue, ...)` and passed through `tag()`. Helpers
-exist for common cases: `ics_events()` reads a calendar feed (`.ics`), and `hbo_rows()` reads
-Harvard Box Office pages. To add one:
+exist for common cases, such as `ics_events()`, which reads a calendar feed (`.ics`). To add one:
 
 1. Look at the venue's calendar page. Check first for structured data: embedded JSON, a JSON-LD
    `<script type="application/ld+json">`, an `.ics` feed, a WordPress events API, or the feed

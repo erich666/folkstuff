@@ -456,56 +456,6 @@ def read_bcmfest():
 
 
 # --------------------------------------------------------------------------------------
-# Sanders Theatre (Harvard) - Harvard Box Office (AudienceView). Its events page lists
-# productions; each production's page holds its performances, with dates and the hall.
-# We keep the performances at Sanders. The data is a JavaScript table in the page.
-# --------------------------------------------------------------------------------------
-HBO = "https://www.boxoffice.harvard.edu/Online/default.asp"
-HBO_EVENTS = HBO + "?BOparam::WScontent::loadArticle::permalink=events"
-HBO_ARTICLE = HBO + "?BOparam::WScontent::loadArticle::article_id="
-
-
-def hbo_rows(page):
-    """Return the box office's search results as a list of dicts keyed by column name."""
-    fix = lambda t: re.sub(r'\\([^"\\/bfnrtu])', r"\1", t)  # JS-only escapes like \'
-    m = re.search(r"searchHeaders\s*:\s*", page)
-    if not m:
-        return []
-    dec = json.JSONDecoder()
-    headers, _ = dec.raw_decode(fix(page[m.end():]))
-    r = page.find("searchResults", m.end())
-    rows, _ = dec.raw_decode(fix(page[page.find("[", r):]))
-    return [dict(zip(headers, row)) for row in rows]
-
-
-def read_sanders():
-    from concurrent.futures import ThreadPoolExecutor
-    articles = [r for r in hbo_rows(fetch(HBO_EVENTS)) if r.get("Id")]
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        pages = list(pool.map(lambda a: (a, fetch(HBO_ARTICLE + a["Id"])), articles))
-    out = []
-    for art, page in pages:
-        for p in hbo_rows(page):
-            if p.get("Object Type") != "P" or "sanders" not in p.get("Venue Name", "").lower():
-                continue
-            try:
-                d = dt.datetime.strptime(p["Date:"].split(". ", 1)[1], "%B %d, %Y - %I:%M %p")
-            except (KeyError, IndexError, ValueError):
-                continue
-            title = clean(p.get("Short Description") or art.get("Short Description") or p["Name"])
-            price = tuple(re.sub(r"\.00$", "", p.get(k, "")) for k in ("Minimum Price", "Maximum Price"))
-            detail = "" if not price[0] else (price[0] if price[0] == price[1] else
-                                               f"{price[0]}–{price[1]}")
-            out.append(tag(event(d.date(), d.time(), title, "Sanders Theatre", detail=detail,
-                                 url=HBO_ARTICLE + art["Id"])))
-            # "Available Number" is the count of seats left for this performance
-            left = str(p.get("Available Number", "")).strip()
-            if left.lstrip("-").isdigit() and int(left) <= 0:
-                out[-1]["soldout"] = True
-    return out
-
-
-# --------------------------------------------------------------------------------------
 # Global Arts Live (Boston and Cambridge) - Drupal; the home page lists the season,
 # with an ISO date-time on each event.
 # --------------------------------------------------------------------------------------
@@ -635,8 +585,8 @@ def read_revels():
 
 
 def merge_revels(events):
-    """Fold Revels listings into another source's listing of the same event (e.g. Sanders'
-    Midwinter Revels performances, which have times): that listing then belongs to both
+    """Fold Revels listings into another source's listing of the same event (e.g. a chantey
+    sing in the Burren's calendar, which has the time): that listing then belongs to both
     sources, and shows if either checkbox is on."""
     stop = {"revels", "the", "and", "with", "of", "a", "an", "at", "in", "series", "legacy",
             "brian", "o'donovan", "presents", "inc", "inc."}
@@ -701,6 +651,32 @@ def read_druid(days):
 # --------------------------------------------------------------------------------------
 # Page output
 # --------------------------------------------------------------------------------------
+# --------------------------------------------------------------------------------------
+# St. Brigid's Well (Magoun Sq., Somerville) - posts its sessions only on Instagram, which
+# can't be read automatically, so they are written out here. When the pub changes them, edit
+# this table and BRIGID_AS_OF. From its Dec. 4, 2026 post, instagram.com/p/DgiwKtPvCWi/
+# --------------------------------------------------------------------------------------
+BRIGID_PAGE = "https://www.instagram.com/saintbrigidswell/"
+BRIGID_AS_OF = "December 2026"
+BRIGID_SESSIONS = {  # weekday (0 = Monday) -> start time
+    1: dt.time(19, 0),   # Tuesday 7pm
+    5: dt.time(13, 30),  # Saturday 1:30pm
+    6: dt.time(13, 30),  # Sunday 1:30pm
+}
+
+
+def read_brigid(days):
+    out = []
+    for i in range(days + 1):
+        d = TODAY + dt.timedelta(days=i)
+        if d.weekday() in BRIGID_SESSIONS:
+            out.append(tag(event(d, BRIGID_SESSIONS[d.weekday()], "Irish Session", "St. Brigid's Well",
+                                 detail=f"Weekly times as the pub posted them in {BRIGID_AS_OF}; "
+                                        f"check its Instagram for changes.",
+                                 url=BRIGID_PAGE, tags=["folk", "recurring"])))
+    return out
+
+
 # --------------------------------------------------------------------------------------
 # Somerville Theatre and its Crystal Ballroom (Davis Sq.) - two WordPress sites from the
 # same owner, each with an events page listing title, date, time and a Ticketmaster link.
@@ -812,6 +788,7 @@ PLACES = [
     (r"armory", "Arts at the Armory", 42.38966, -71.10600),
     (r"burren", "The Burren", 42.39539, -71.12174),
     (r"mccarthy|\btoad\b", "McCarthy's & Toad", 42.38897, -71.12001),
+    (r"brigid", "St. Brigid's Well", 42.39696, -71.10389),
     (r"druid", "The Druid", 42.37376, -71.10016),
     (r"club passim", "Club Passim", 42.37429, -71.12002),
 ]
@@ -829,10 +806,10 @@ SOURCES = [
     ("The Burren", BURREN_URL, lambda days: read_burren()),
     ("McCarthy's & Toad", MCC_PAGE, read_mccarthys),
     ("The Druid", DRUID_PAGE, read_druid),
+    ("St. Brigid's Well", BRIGID_PAGE, read_brigid),
     ("Arts at the Armory", ARMORY_PAGE, lambda days: read_armory()),
     ("Somerville Theatre & Crystal Ballroom", STHEATRE_URL, lambda days: read_davis()),
     ("Global Arts Live", GAL_URL, lambda days: read_gal()),
-    ("Sanders Theatre", "https://www.boxoffice.harvard.edu/", lambda days: read_sanders()),
     ("Revels", REVELS_PAGE, lambda days: read_revels()),
 ]
 
