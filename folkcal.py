@@ -35,9 +35,10 @@ RETRY_WAITS = (3, 10)  # seconds to wait before the second and third tries
 _down = set()          # sites that failed every try: later pages there get just one
 
 
-def fetch(url, data=None):
+def fetch(url, data=None, expect=None):
     """Read a page (a POST if data is given). A timeout, dropped connection, or "busy" answer
-    (429 or 5xx) is often over in seconds, so try again; other errors, such as 404, are final."""
+    (429 or 5xx) is often over in seconds, so try again; other errors, such as 404, are final.
+    A page without the text in expect (a "please wait" page, say) counts as busy too."""
     req = urllib.request.Request(url, data=data, headers={"User-Agent": UA})
     host = urllib.parse.urlsplit(url).netloc
     waits = () if host in _down else RETRY_WAITS
@@ -45,6 +46,8 @@ def fetch(url, data=None):
         try:
             with urllib.request.urlopen(req, timeout=30) as r:
                 raw = r.read()
+            if expect and expect.encode() not in raw:
+                raise OSError("the page had no event listings")
             break
         except (OSError, http.client.HTTPException) as ex:
             if isinstance(ex, urllib.error.HTTPError) and ex.code != 429 and ex.code < 500:
@@ -725,7 +728,7 @@ def davis_page_text(url):
 
 def read_davis():
     out = []
-    st = fetch(STHEATRE_URL)
+    st = fetch(STHEATRE_URL, expect='<div class="wp_theatre_event">')
     for blk in st.split('<div class="wp_theatre_event">')[1:]:
         t = re.search(r'event_title">(.*?)</div>', blk, re.S)
         d = re.search(r'event_startdate">(.*?)</div>', blk)
@@ -744,7 +747,7 @@ def read_davis():
                          detail=f"Presented by {who}" if who else "",
                          url=link.group(1) if link else STHEATRE_URL,
                          tickets=tix.group(1) if tix else ""))
-    cb = fetch(CRYSTAL_URL)
+    cb = fetch(CRYSTAL_URL, expect='<article id="event-')
     for art in re.findall(r'<article id="event-(.*?)</article>', cb, re.S):
         t = re.search(r'<h2 class="entry-title"><a href="([^"]+)"[^>]*>(.*?)</a>', art, re.S)
         d = re.search(r'fa-calendar[^>]*></i>\s*\w+,\s*(\w+ \d+, \d{4})', art)
@@ -818,6 +821,7 @@ def place_of(venue):
 # Sources that keep their checkbox even with nothing listed: Revels is seasonal, with events
 # in parks and other places through the year.
 ALWAYS_SHOWN = {"revels"}
+SEASONAL = {"revels", "bcmfest"}  # may really have no events; for the others, none is an error
 
 REPEAT_DAYS = 60  # how far ahead to fill in repeating events (see main)
 
@@ -1212,27 +1216,35 @@ def ics(events):
 
 
 def merge_bcmfest(events):
-    """Passim's own list shows BCMFest nights as just "Boston Celtic Music Festival".
-    Pair each festival card with such a Passim listing (same kind of venue, within a day,
-    since the two pages don't always agree), keep Passim's date and time, which come from
-    its ticketing, and take the festival's name and lineup."""
+    """Passim's own list titles every BCMFest show "Boston Celtic Music Festival", with the
+    show's name in the description ("Roots & Branches"). Pair each festival card with the
+    Passim listing that names it, or failing that, one at the same date, time and kind of
+    venue. Keep Passim's date and time, which come from its ticketing (the two pages don't
+    always agree), and take the festival's name and lineup. Never pair on a near date alone:
+    that has put shows on the wrong day. An unpaired show is just listed as each page has it."""
     fest = [e for e in events if e["src"] == "bcmfest"]
     generic = [e for e in events if e["src"] == "clubpassim"
                and re.search(r"celtic music festival|bcmfest", e["title"], re.I)]
+    plain = lambda t: " ".join(re.findall(r"\w+", t.lower()))
+    day = lambda e: dt.date.fromisoformat(e["date"])
+
+    def named(card, p):
+        name = plain(re.sub(r"^BCMFest:\s*", "", card["title"]))
+        return (name and f" {name} " in f" {plain(p['detail'])} "
+                and abs((day(p) - day(card)).days) <= 7)
+
+    def same_slot(card, p):
+        return ((p["date"], p["time"]) == (card["date"], card["time"])
+                and (p["venue"] == "Club Passim") == (card["venue"] == "Club Passim"))
+
     drop, done = set(), set()
-    for slack in (0, 1):  # exact date+time matches first, then up to a day apart
+    for match in (named, same_slot):
         for card in fest:
             if id(card) in done:
                 continue
-            at_club = card["venue"] == "Club Passim"
-            cands = [p for p in generic if id(p) not in drop
-                     and (p["venue"] == "Club Passim") == at_club
-                     and abs((dt.date.fromisoformat(p["date"]) -
-                              dt.date.fromisoformat(card["date"])).days) <= slack
-                     and (slack or p["time"] == card["time"])]
-            if not cands:
+            best = next((p for p in generic if id(p) not in drop and match(card, p)), None)
+            if not best:
                 continue
-            best = min(cands, key=lambda p: (p["date"] != card["date"], p["time"] != card["time"]))
             drop.add(id(best))
             done.add(id(card))
             card.update(date=best["date"], time=best["time"], timetext=best["timetext"])
@@ -1338,6 +1350,8 @@ def main():
         key = re.sub(r"\W+", "", name.lower())
         try:
             got = [e for e in reader(rep_days) if TODAY.isoformat() <= e["date"] <= end.isoformat()]
+            if not got and key not in SEASONAL:  # an empty answer means something went wrong
+                raise ValueError("no events found")
             for e in got:
                 e["src"] = key
             events += got

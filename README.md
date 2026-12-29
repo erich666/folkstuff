@@ -19,7 +19,7 @@ It reads the venues' own websites and writes a plain static web page, organized 
 | [McCarthy's & Toad](https://www.mccarthystoad.com/calendar) (Porter Sq., Cambridge), session table, Toad stage, upstairs | The JSON feed behind the calendar widget (Elfsight). Weekly and monthly repeats, skipped dates and rescheduled dates are worked out by the script. |
 | [The Druid](https://druidpub.com/music) (Inman Sq., Cambridge) | Its site lists no individual events, only weekly music hours ("Monday, Wednesday & Thursday 8pm onwards · Saturday 4pm onwards · Sunday 12pm onwards"). The script finds that line in the site's JavaScript and makes a weekly "Live music" listing for each of those days, so changes to the hours carry through. If the line can't be found, the footer shows the Druid as failed instead of listing stale hours. |
 | [St. Brigid's Well](https://www.instagram.com/saintbrigidswell/) (525 Medford St., Magoun Sq., Somerville) | **Not read automatically.** The pub posts its weekly sessions only on Instagram, so they are a small table in the script, `BRIGID_SESSIONS`: Tuesday 7pm, Saturday and Sunday 1:30pm, from its [December 2026 post](https://www.instagram.com/p/DgiwKtPvCWi/). When they change, edit the table and `BRIGID_AS_OF`, which each listing shows. |
-| [BCMFest](https://www.passim.org/bcmfest/), Passim's Boston Celtic Music Festival (January) | The ticket cards at the bottom of the current year's festival page. Passim's own list shows festival nights only as "Boston Celtic Music Festival", so the script merges the two: date and time from Passim's listing, name and lineup from the festival page. |
+| [BCMFest](https://www.passim.org/bcmfest/), Passim's Boston Celtic Music Festival (January) | The ticket cards at the bottom of the current year's festival page. Passim's own list shows festival nights only as "Boston Celtic Music Festival", so the script merges the two, matching the show names in Passim's descriptions: date and time from Passim's listing, name and lineup from the festival page. |
 | [Arts at the Armory](https://artsatthearmory.org/upcoming-events/) (Somerville) | Its calendar feed (`events.ics`). Only folk-flavored music events are kept; see below. |
 | [Somerville Theatre](https://www.somervilletheatre.com/events/) and its [Crystal Ballroom](https://www.crystalballroomboston.com/events/) (Davis Sq., Somerville), one checkbox | Each site's events page (title, date, time, Ticketmaster link). Most shows there are rock, comedy and film, and titles rarely say what kind of music it is, so each show's own page is read for folk words (about 30 page fetches per run). |
 | [Global Arts Live](https://www.globalartslive.org/) (Boston and Cambridge) | Its home page, which lists the season with date, time and stage. For shows whose title and blurb don't say, the show's own page is read for folk words. |
@@ -132,7 +132,8 @@ next to the page when it's written to another folder.
 - and whenever you press **Run workflow** on the repository's Actions tab.
 
 A page that times out or answers "busy" is tried up to three times, a few seconds apart, so a
-brief hiccup at a venue's site doesn't drop it from that day's page.
+brief hiccup at a venue's site doesn't drop it from that day's page. A venue that returns no
+events at all is reported in the footer as unread, except Revels and BCMFest, which are seasonal.
 
 If no venue at all can be read, the run fails and the previous page stays up. If only some venues
 fail, the page is published with the rest, and its footer says which venue failed. GitHub emails
