@@ -131,6 +131,9 @@ next to the page when it's written to another folder.
 - on every push to `main`,
 - and whenever you press **Run workflow** on the repository's Actions tab.
 
+A page that times out or answers "busy" is tried up to three times, a few seconds apart, so a
+brief hiccup at a venue's site doesn't drop it from that day's page.
+
 If no venue at all can be read, the run fails and the previous page stays up. If only some venues
 fail, the page is published with the rest, and its footer says which venue failed. GitHub emails
 the repository owner when a run fails.

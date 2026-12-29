@@ -10,7 +10,8 @@ Uses only the Python standard library. Each venue has its own small reader funct
 below; if a venue changes its site, only that function needs fixing, and the page
 still builds from the others (failures are noted at the bottom of the page).
 """
-import argparse, datetime as dt, html, json, os, re, sys, urllib.request, webbrowser
+import argparse, datetime as dt, html, http.client, json, os, re, sys, time as clock
+import urllib.error, urllib.parse, urllib.request, webbrowser
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -30,10 +31,29 @@ def now():
 TODAY = now().date()
 
 
-def fetch(url):
-    req = urllib.request.Request(url, headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        raw = r.read()
+RETRY_WAITS = (3, 10)  # seconds to wait before the second and third tries
+_down = set()          # sites that failed every try: later pages there get just one
+
+
+def fetch(url, data=None):
+    """Read a page (a POST if data is given). A timeout, dropped connection, or "busy" answer
+    (429 or 5xx) is often over in seconds, so try again; other errors, such as 404, are final."""
+    req = urllib.request.Request(url, data=data, headers={"User-Agent": UA})
+    host = urllib.parse.urlsplit(url).netloc
+    waits = () if host in _down else RETRY_WAITS
+    for wait in (*waits, None):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                raw = r.read()
+            break
+        except (OSError, http.client.HTTPException) as ex:
+            if isinstance(ex, urllib.error.HTTPError) and ex.code != 429 and ex.code < 500:
+                raise
+            if wait is None:
+                _down.add(host)
+                raise
+            print(f"  {host}: {ex}; trying again in {wait}s", file=sys.stderr)
+            clock.sleep(wait)
     for enc in ("utf-8", "cp1252"):
         try:
             return raw.decode(enc)
@@ -550,14 +570,11 @@ REVELS_VENUES = ["Sanders Theatre", "The Burren", "Arts at the Armory", "Club Pa
 
 
 def read_revels():
-    import urllib.parse
     out = []
     for page in range(1, 6):
         body = urllib.parse.urlencode({"action": "get_filtered_events", "date_filter": "upcoming",
                                        "category": "", "search": "", "page": page}).encode()
-        req = urllib.request.Request(REVELS_AJAX, data=body, headers={"User-Agent": UA})
-        with urllib.request.urlopen(req, timeout=30) as r:
-            data = json.loads(r.read().decode("utf-8"))["data"]
+        data = json.loads(fetch(REVELS_AJAX, body))["data"]
         for card in re.findall(r'<div class="cell[^"]*event-card(.*?)Explore</a>', data["html"], re.S):
             dates = re.findall(r"(\d{1,2})\.(\d{1,2})\.(\d{4})", re.sub(r"<!--.*?-->", "", card, flags=re.S))
             title = re.search(r'class="h4[^"]*">(.*?)</div>', card, re.S)
