@@ -815,6 +815,10 @@ def place_of(venue):
     return next((i for i, (pat, *_rest) in enumerate(PLACES) if re.search(pat, venue, re.I)), None)
 
 
+# Sources that keep their checkbox even with nothing listed: Revels is seasonal, with events
+# in parks and other places through the year.
+ALWAYS_SHOWN = {"revels"}
+
 REPEAT_DAYS = 60  # how far ahead to fill in repeating events (see main)
 
 SOURCES = [
@@ -1059,10 +1063,10 @@ def render(events, status, days, rep_days):
     srcs = []
     places, place_idx, n_item = [], {}, 0
     unmapped = sorted({e["venue"] for e in events if place_of(e["venue"]) is None})
-    present = {s for e in events for s in e["src"].split()}
+    present = {s for e in events for s in e["src"].split()} | ALWAYS_SHOWN
     for name, url, _ in SOURCES:
         key = re.sub(r"\W+", "", name.lower())
-        if key in present:  # no checkbox for a venue with nothing listed right now
+        if key in present:  # else no checkbox: nothing listed right now
             srcs.append(f'<label><input type="checkbox" value="v:{key}" checked> {esc(name)}</label>')
     for day in sorted(by_day):
         d = dt.date.fromisoformat(day)
@@ -1130,7 +1134,7 @@ def render(events, status, days, rep_days):
     contact = os.environ.get("FOLKCAL_CONTACT", "").strip()
     contact_html = (f', but <a href="mailto:{esc(contact)}?subject=Folk%20%26%20Trad%20Concert%20Report">'
                     f'let me know</a>') if contact else ""
-    # like the checkboxes, name only the venues with something listed right now
+    # name the same venues as the checkboxes
     names = [f'<a href="{esc(url)}">{esc(name)}</a>' for name, url, _ in SOURCES
              if re.sub(r"\W+", "", name.lower()) in present]
     venue_links = (", ".join(names[:-1]) + ", and " + names[-1]) if len(names) > 2 \
